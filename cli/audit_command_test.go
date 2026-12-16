@@ -799,3 +799,153 @@ func TestAuditTableOrdersIssuesBySemver(t *testing.T) {
         t.Errorf("v4.1.9 must come first, got %s", rendered)
     }
 }
+
+func TestVersionRegexAcceptsAPreRelease(t *testing.T) {
+    for _, version := range []string{"v4.0.0", "v4.0.0-rc.1", "v1.0.0-beta", "v2.0.0-alpha.1.2"} {
+        if false == versionRegex.MatchString(version) {
+            t.Errorf("expected %q to be a valid version", version)
+        }
+    }
+    for _, version := range []string{"4.0.0", "v4.0", "v4.0.0-", "v4.0.0-rc..1", "v4.0.0+build"} {
+        if true == versionRegex.MatchString(version) {
+            t.Errorf("expected %q to be refused", version)
+        }
+    }
+}
+
+func TestAuditReleaseAcceptsAPreReleaseOnlyForAPreReleaseTag(t *testing.T) {
+    cases := []struct {
+        tag        string
+        prerelease bool
+        wantIssue  string
+    }{
+        {"v4.0.0-rc.1", true, ""},
+        {"v4.0.0", false, ""},
+        {"v4.0.0", true, "release is prerelease"},
+        {"v4.0.0-rc.1", false, "release of a pre-release tag is not marked prerelease"},
+    }
+
+    for _, testCase := range cases {
+        release := &service.GithubRelease{TagName: testCase.tag, Name: "Melody " + testCase.tag + " - Summary", Prerelease: testCase.prerelease}
+        audit := auditRelease(nil, "acme", "widget", service.GithubTag{Name: testCase.tag}, "", release, "Melody", "", PackagistAuditInfo{}, nil, nil)
+
+        if "" == testCase.wantIssue {
+            if types.LevelOk != audit.Integrity.Status {
+                t.Errorf("%s prerelease=%v: expected integrity ok, got %v %v", testCase.tag, testCase.prerelease, audit.Integrity.Status, audit.Integrity.Issues)
+            }
+            continue
+        }
+        if types.LevelFailed != audit.Integrity.Status || false == strings.Contains(strings.Join(audit.Integrity.Issues, "\n"), testCase.wantIssue) {
+            t.Errorf("%s prerelease=%v: expected failed with %q, got %v %v", testCase.tag, testCase.prerelease, testCase.wantIssue, audit.Integrity.Status, audit.Integrity.Issues)
+        }
+    }
+}
+
+func TestChangelogHeadingsReadAPreReleaseVersion(t *testing.T) {
+    content := "# Changelog\n\n## [Unreleased]\n\n" +
+        "## [v4.0.0-rc.1] - 2026-12-15 - First Release Candidate of the Fourth Major\n\n" +
+        "### Added\n\n#### http\n\n- the router\n\n" +
+        "[v4.0.0-rc.1]: https://github.com/acme/widget/releases/tag/v4.0.0-rc.1\n"
+
+    entry, found := extractChangelogEntry(content, "v4.0.0-rc.1")
+    if false == found || false == strings.Contains(entry, "the router") {
+        t.Fatalf("expected the rc.1 entry, got found=%v entry=%q", found, entry)
+    }
+
+    result := &ChangelogAuditResult{Status: types.LevelOk}
+    applyChangelogDateAndLinkChecks("v4.0.0-rc.1", "v3.14.8", content, "v4/CHANGELOG.md", result)
+    if types.LevelOk != result.Status {
+        t.Errorf("first tag of a major with its release link should pass clean, got %v %v", result.Status, result.Issues)
+    }
+    if "First Release Candidate of the Fourth Major" != result.HeadingTitle {
+        t.Errorf("unexpected heading title %q", result.HeadingTitle)
+    }
+
+    matches := titlePartsRegex.FindStringSubmatch("Melody v4.0.0-rc.1 - First Release Candidate of the Fourth Major")
+    if nil == matches || "v4.0.0-rc.1" != matches[2] {
+        t.Errorf("expected the release title to carry v4.0.0-rc.1, got %v", matches)
+    }
+}
+
+func TestApplyChangelogDateAndLinkChecks_FirstTagOfAMajorStillNeedsALink(t *testing.T) {
+    content := "# Changelog\n\n## [v4.0.0] - 2026-12-15 - Fourth Major\n\n### Added\n\n- x\n"
+
+    result := &ChangelogAuditResult{Status: types.LevelOk}
+    applyChangelogDateAndLinkChecks("v4.0.0", "v3.14.8", content, "v4/CHANGELOG.md", result)
+    if types.LevelWarning != result.Status || false == strings.Contains(strings.Join(result.Issues, "\n"), "missing link reference `[v4.0.0]: ...`") {
+        t.Errorf("expected a missing link warning, got %v %v", result.Status, result.Issues)
+    }
+}
+
+func TestChangelogSourcesAtTagReadsOnlyAChangelogAbsentFromTheDefaultBranch(t *testing.T) {
+    notFound := &service.HttpStatusError{StatusCode: 404}
+    v4Entry := "## [v4.0.0-rc.1] - 2026-12-15 - First Release Candidate\n\n### Added\n\n- x\n\n[v4.0.0-rc.1]: https://github.com/acme/widget/releases/tag/v4.0.0-rc.1\n"
+    fetched := map[string]int{}
+    fetchAtTag := func(path string) ChangelogSource {
+        fetched[path]++
+        if "v4/CHANGELOG.md" == path {
+            return ChangelogSource{Content: v4Entry}
+        }
+        return ChangelogSource{Content: "## [v3.0.0] - 2026-01-01 - Old\n"}
+    }
+
+    head := map[string]ChangelogSource{
+        "CHANGELOG.md":    {Content: "## [v3.14.8] - 2026-12-14 - Fix\n"},
+        "v4/CHANGELOG.md": {Err: notFound},
+    }
+
+    merged := changelogSourcesAtTag(head, "v4.0.0-rc.1", fetchAtTag)
+    if 1 != fetched["v4/CHANGELOG.md"] || 0 != fetched["CHANGELOG.md"] {
+        t.Fatalf("expected only the absent changelog read at the tag, got %v", fetched)
+    }
+    if result := auditChangelog("v4.0.0-rc.1", "", nil, []string{"CHANGELOG.md", "v4/CHANGELOG.md"}, merged); types.LevelOk != result.Status {
+        t.Errorf("expected the tag's changelog to carry the entry, got %v %v", result.Status, result.Issues)
+    }
+    if nil == head["v4/CHANGELOG.md"].Err {
+        t.Errorf("the default branch's sources must not be modified")
+    }
+
+    fetched = map[string]int{}
+    if same := changelogSourcesAtTag(head, "v3.14.8", fetchAtTag); 0 != len(fetched) || nil == same["v4/CHANGELOG.md"].Err {
+        t.Errorf("a version found on the default branch reads nothing at the tag, got %v", fetched)
+    }
+}
+
+func TestChangelogSourcesAtTagKeepsAVersionMissingFromAPresentChangelogFailed(t *testing.T) {
+    fetchAtTag := func(path string) ChangelogSource {
+        return ChangelogSource{Content: "## [v2.2.3] - 2026-01-01 - Shipped\n"}
+    }
+    head := map[string]ChangelogSource{"CHANGELOG.md": {Content: "## [2.2.3] - 2026-01-01 - Broken heading\n"}}
+
+    merged := changelogSourcesAtTag(head, "v2.2.3", fetchAtTag)
+    if result := auditChangelog("v2.2.3", "", nil, []string{"CHANGELOG.md"}, merged); types.LevelFailed != result.Status {
+        t.Errorf("a version the default branch's changelog lacks must fail, got %v %v", result.Status, result.Issues)
+    }
+}
+
+func TestChangelogSourcesAtTagKeepsAnUnavailableHostReported(t *testing.T) {
+    calls := 0
+    fetchAtTag := func(path string) ChangelogSource {
+        calls++
+        return ChangelogSource{Content: "## [v1.0.0] - 2026-01-01 - Entry\n"}
+    }
+    head := map[string]ChangelogSource{"CHANGELOG.md": {Err: &service.HttpStatusError{StatusCode: 503}}}
+
+    merged := changelogSourcesAtTag(head, "v1.0.0", fetchAtTag)
+    if 0 != calls {
+        t.Errorf("an outage at the default branch is not retried at the tag, got %d calls", calls)
+    }
+    if result := auditChangelog("v1.0.0", "", nil, []string{"CHANGELOG.md"}, merged); types.LevelFailed != result.Status {
+        t.Errorf("expected the outage reported, got %v %v", result.Status, result.Issues)
+    }
+}
+
+func TestAuditReleaseJudgesNoPreReleaseOnAnInvalidTag(t *testing.T) {
+    release := &service.GithubRelease{TagName: "release-1", Name: "Melody release-1 - Summary"}
+    audit := auditRelease(nil, "acme", "widget", service.GithubTag{Name: "release-1"}, "", release, "Melody", "", PackagistAuditInfo{}, nil, nil)
+
+    issues := strings.Join(audit.Integrity.Issues, "\n")
+    if false == strings.Contains(issues, "version format invalid") || true == strings.Contains(issues, "pre-release tag") {
+        t.Errorf("expected only the format issue, got %v", audit.Integrity.Issues)
+    }
+}

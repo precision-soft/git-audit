@@ -107,13 +107,13 @@ git-audit audit [--token TOKEN] [--repo NAME] [--repo-url URL] [--fail-on-warnin
 
 #### Audit rules
 
-| Level          | Rule                                                                                                                                                                                                       |
-|----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `integrity`    | Tag ↔ release 1:1; release is not draft/prerelease; `target_commitish` matches tag commit.                                                                                                                 |
-| `distribution` | Packagist has a version with a matching commit reference (skipped when no Packagist).                                                                                                                      |
-| `changelog`    | Entry exists; heading matches `## [vX.Y.Z] - YYYY-MM-DD - <Title>`; `[vX.Y.Z]: .../compare/...` link; heading title matches the release title `<Summary>`; release body overlap ≥60% with changelog entry. |
-| `diff`         | Previous-tag compare has ≥1 commit; non-trivial diffs must have release notes.                                                                                                                             |
-| `presentation` | Title matches `<Name> vX.Y.Z - <Summary>`; only whitelisted `## ` sections.                                                                                                                                |
+| Level          | Rule                                                                                                                                                                                                                                                                                                                         |
+|----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `integrity`    | Tag ↔ release 1:1; release is not draft; prerelease exactly when the tag carries a pre-release (`vX.Y.Z-rc.N`); `target_commitish` matches tag commit.                                                                                                                                                                       |
+| `distribution` | Packagist has a version with a matching commit reference (skipped when no Packagist).                                                                                                                                                                                                                                        |
+| `changelog`    | Entry exists (a configured changelog absent from the default branch is read at the tag); heading matches `## [vX.Y.Z] - YYYY-MM-DD - <Title>`; `[vX.Y.Z]: .../compare/...` link, any link for the first tag of a major; heading title matches the release title `<Summary>`; release body overlap ≥60% with changelog entry. |
+| `diff`         | Previous-tag compare has ≥1 commit; non-trivial diffs must have release notes.                                                                                                                                                                                                                                               |
+| `presentation` | Title matches `<Name> vX.Y.Z[-<pre-release>] - <Summary>`; only whitelisted `## ` sections.                                                                                                                                                                                                                                  |
 
 Projects are audited in parallel (`--concurrency`, 4 by default). The summary block aggregates per-level status, `supply-chain` included (`n/a` unless requested); per-repo issue blocks follow.
 
@@ -138,7 +138,7 @@ git-audit sync [--token TOKEN] [--repo NAME] [--repo-url URL] [--tag TAG] [--app
 - If missing → `git clone <GithubUrl> .dev-data/clones/<repo>`.
 - If present → `git fetch --tags --prune && git checkout <default-branch> && git reset --hard origin/<default-branch> && git clean -fdx`. **Any local changes in that clone are discarded** — these clones are treated as scratch space.
 
-For unknown repos, the URL comes from `--repo-url`. For known repos, it comes from `config/project/project.go`. Ad-hoc (unknown) repos default to a single `CHANGELOG.md` at the root.
+For unknown repos, the URL comes from `--repo-url`. For known repos, it comes from `config/project/project.go`. Ad-hoc (unknown) repos default to a single `CHANGELOG.md` at the root. A configured changelog absent from the cloned branch (melody's `v4/CHANGELOG.md` on `main`) is reported `skipped` (`changelog not on the cloned branch`) while another configured changelog of the repo is present, and is an error when none is.
 
 For each `## [vX.Y.Z]` section in the changelog:
 
@@ -318,7 +318,7 @@ go run . sync  --repo symfony-doctrine-encrypt [--token TOKEN] [--apply]
 go run . audit --repo symfony-phpunit [--token TOKEN] [--fail-on-warning]
 go run . sync  --repo symfony-phpunit [--token TOKEN] [--apply]
 
-# melody (resolves CHANGELOG.md + v2/CHANGELOG.md + v3/CHANGELOG.md)
+# melody (resolves CHANGELOG.md + v2/CHANGELOG.md + v3/CHANGELOG.md + v4/CHANGELOG.md)
 go run . audit --repo melody [--token TOKEN] [--fail-on-warning]
 go run . sync  --repo melody [--token TOKEN] [--apply]
 
@@ -327,7 +327,7 @@ go run . audit --repo symfony-json-form [--token TOKEN] [--fail-on-warning]
 go run . sync  --repo symfony-json-form [--token TOKEN] [--apply]
 ```
 
-Special-case config for melody (three changelogs, one per major version) and `GoSubmodule=true` (filters `integrations/*/vX.Y.Z` tags from core auditing) lives in `config/project/project.go` — use it as a template if your own project has a similar layout.
+Special-case config for melody (four changelogs, one per major version, `v4/CHANGELOG.md` living on the `v4` branch and read at the tag) and `GoSubmodule=true` (filters `integrations/*/vX.Y.Z` tags from core auditing) lives in `config/project/project.go` — use it as a template if your own project has a similar layout.
 
 #### All precision-soft repos in one shot
 

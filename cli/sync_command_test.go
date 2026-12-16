@@ -1,6 +1,8 @@
 package cli
 
 import (
+    "os"
+    "path/filepath"
     "strings"
     "testing"
 )
@@ -294,5 +296,19 @@ func TestIsGithubRepositoryUrl(t *testing.T) {
         if got := isGithubRepositoryUrl(repositoryUrl); want != got {
             t.Errorf("%s: expected %t, got %t", repositoryUrl, want, got)
         }
+    }
+}
+
+func TestAnyChangelogPresentRefusesWhenEveryConfiguredChangelogIsAbsent(t *testing.T) {
+    cloneDirectory := t.TempDir()
+    if true == anyChangelogPresent(cloneDirectory, []string{"CHANGELOG.md", "v4/CHANGELOG.md"}) {
+        t.Errorf("an empty clone has no changelog")
+    }
+
+    if writeErr := os.WriteFile(filepath.Join(cloneDirectory, "CHANGELOG.md"), []byte("# Changelog\n"), 0o644); nil != writeErr {
+        t.Fatal(writeErr)
+    }
+    if false == anyChangelogPresent(cloneDirectory, []string{"CHANGELOG.md", "v4/CHANGELOG.md"}) {
+        t.Errorf("expected the root changelog to count as present")
     }
 }

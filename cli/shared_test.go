@@ -17,7 +17,9 @@ func TestIsGoSubmoduleTag(t *testing.T) {
         {"v1.0.0", false},
         {"integrations/bunorm/v1.0.0", true},
         {"sub/v2.3.4", true},
-        {"integrations/bunorm/v1.0.0-beta", false},
+        {"integrations/bunorm/v1.0.0-beta", true},
+        {"integrations/aws/s3/v4.0.0-rc.1", true},
+        {"v4.0.0-rc.1", false},
         {"", false},
     }
 

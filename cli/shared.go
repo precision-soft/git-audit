@@ -14,10 +14,13 @@ import (
     runtimecontract "github.com/precision-soft/melody/v3/runtime/contract"
 )
 
+/* a semver version with its optional pre-release, `v4.0.0-rc.1`; build metadata is not tagged here */
+const semverPattern = `v\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?`
+
 var (
-    goSubmoduleTagRegex        = regexp.MustCompile(`^.+/v\d+\.\d+\.\d+$`)
-    changelogHeadingBracketed  = regexp.MustCompile(`(?m)^##[ \t]+\[(v\d+\.\d+\.\d+)\]`)
-    changelogHeadingBare       = regexp.MustCompile(`(?m)^##[ \t]+(v\d+\.\d+\.\d+)(?:\s|$)`)
+    goSubmoduleTagRegex        = regexp.MustCompile(`^.+/` + semverPattern + `$`)
+    changelogHeadingBracketed  = regexp.MustCompile(`(?m)^##[ \t]+\[(` + semverPattern + `)\]`)
+    changelogHeadingBare       = regexp.MustCompile(`(?m)^##[ \t]+(` + semverPattern + `)(?:\s|$)`)
     changelogEntryBoundary     = regexp.MustCompile(`(?m)^##[ \t]+\[?v\d+\.\d+\.\d+`)
     changelogLinkReferenceLine = regexp.MustCompile(`^\[[^\]]+\]:\s+https?://\S+`)
     codeFenceMarker            = regexp.MustCompile("^(`{3,}|~{3,})")

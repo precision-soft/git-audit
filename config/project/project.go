@@ -52,6 +52,7 @@ var Projects = []ProjectConfig{
             "CHANGELOG.md",
             "v2/CHANGELOG.md",
             "v3/CHANGELOG.md",
+            "v4/CHANGELOG.md",
         },
     },
 }

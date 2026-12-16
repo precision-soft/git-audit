@@ -1,6 +1,7 @@
 package cli
 
 import (
+    "errors"
     "fmt"
     "io"
     "os"
@@ -25,7 +26,7 @@ const (
     lineTrailingWhitespace = " \t\r"
 )
 
-var changelogVersionListRegex = regexp.MustCompile(`(?m)^##\s+\[?(v\d+\.\d+\.\d+)\]?`)
+var changelogVersionListRegex = regexp.MustCompile(`(?m)^##\s+\[?(` + semverPattern + `)\]?`)
 
 type SyncCommand struct{}
 
@@ -163,9 +164,21 @@ func (instance *SyncCommand) Run(
             releaseByTag[releases[index].TagName] = &releases[index]
         }
 
-        for _, relativePath := range resolveChangelogPaths(projectConfig) {
+        changelogPaths := resolveChangelogPaths(projectConfig)
+        for _, relativePath := range changelogPaths {
             absolutePath := filepath.Join(cloneDirectory, relativePath)
             contentBytes, readErr := os.ReadFile(absolutePath)
+            /* a changelog of a major kept on its own branch is absent from the default branch's clone; none present is a misconfiguration */
+            if true == errors.Is(readErr, os.ErrNotExist) && true == anyChangelogPresent(cloneDirectory, changelogPaths) {
+                results = append(results, syncResult{
+                    Repository: repository,
+                    Tag:        relativePath,
+                    Status:     "skipped",
+                    Message:    "changelog not on the cloned branch",
+                })
+                counts["skipped"]++
+                continue
+            }
             if nil != readErr {
                 results = append(results, syncResult{
                     Repository: repository,
@@ -522,3 +535,13 @@ func canonicalReleaseBody(body string) string {
 }
 
 var _ clicontract.Command = (*SyncCommand)(nil)
+
+func anyChangelogPresent(cloneDirectory string, changelogPaths []string) bool {
+    for _, relativePath := range changelogPaths {
+        if _, statErr := os.Stat(filepath.Join(cloneDirectory, relativePath)); nil == statErr {
+            return true
+        }
+    }
+
+    return false
+}

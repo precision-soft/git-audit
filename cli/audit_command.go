@@ -34,11 +34,12 @@ const (
 )
 
 var (
-    versionRegex                = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
-    titlePartsRegex             = regexp.MustCompile(`^(.+?)\s+(v\d+\.\d+\.\d+)\s+-\s+(.+)$`)
-    changelogDatedTitledHeading = regexp.MustCompile(`(?m)^##[ \t]+\[(v\d+\.\d+\.\d+)\][ \t]+-[ \t]+(\d{4}-\d{2}-\d{2})[ \t]+-[ \t]+(.+?)[ \t\r]*$`)
-    changelogDatedHeading       = regexp.MustCompile(`(?m)^##[ \t]+\[(v\d+\.\d+\.\d+)\][ \t]+-[ \t]+(\d{4}-\d{2}-\d{2})[ \t\r]*$`)
-    changelogCompareLink        = regexp.MustCompile(`(?m)^\[(v\d+\.\d+\.\d+)\]:\s*https?://\S+/compare/\S+`)
+    versionRegex                = regexp.MustCompile(`^` + semverPattern + `$`)
+    titlePartsRegex             = regexp.MustCompile(`^(.+?)\s+(` + semverPattern + `)\s+-\s+(.+)$`)
+    changelogDatedTitledHeading = regexp.MustCompile(`(?m)^##[ \t]+\[(` + semverPattern + `)\][ \t]+-[ \t]+(\d{4}-\d{2}-\d{2})[ \t]+-[ \t]+(.+?)[ \t\r]*$`)
+    changelogDatedHeading       = regexp.MustCompile(`(?m)^##[ \t]+\[(` + semverPattern + `)\][ \t]+-[ \t]+(\d{4}-\d{2}-\d{2})[ \t\r]*$`)
+    changelogLinkReference      = regexp.MustCompile(`(?m)^\[(` + semverPattern + `)\]:\s*https?://\S+`)
+    changelogCompareLink        = regexp.MustCompile(`(?m)^\[(` + semverPattern + `)\]:\s*https?://\S+/compare/\S+`)
     shaHexRegex                 = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
     shellSafeArgument           = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 
@@ -522,6 +523,12 @@ func auditProject(client *service.GithubClient, projectConfig project.ProjectCon
             previousTagName = regularTags[index-1].Name
         }
 
+        tagName := tag.Name
+        tagChangelogSources := changelogSourcesAtTag(changelogSources, tagName, func(path string) ChangelogSource {
+            content, err := client.GetFileContentAtRef(organization, repository, path, tagName)
+            return ChangelogSource{Content: content, Err: err}
+        })
+
         releaseAudit := auditRelease(
             client,
             organization,
@@ -533,7 +540,7 @@ func auditProject(client *service.GithubClient, projectConfig project.ProjectCon
             packagistPackage,
             packagistInfo,
             changelogPaths,
-            changelogSources,
+            tagChangelogSources,
         )
 
         releaseAudits = append(releaseAudits, releaseAudit)
@@ -604,7 +611,7 @@ func auditRelease(
 
     if false == versionRegex.MatchString(tag.Name) {
         integrity.Status = types.LevelFailed
-        integrity.Issues = append(integrity.Issues, "version format invalid (expected vX.Y.Z)")
+        integrity.Issues = append(integrity.Issues, "version format invalid (expected vX.Y.Z or vX.Y.Z-<pre-release>)")
     }
 
     if nil == release {
@@ -619,9 +626,15 @@ func auditRelease(
             integrity.Issues = append(integrity.Issues, "release is draft")
         }
 
-        if true == release.Prerelease {
+        tagIsPrerelease := true == versionRegex.MatchString(tag.Name) && "" != semverPrerelease(tag.Name)
+        if true == release.Prerelease && false == tagIsPrerelease {
             integrity.Status = types.LevelFailed
             integrity.Issues = append(integrity.Issues, "release is prerelease")
+        }
+
+        if false == release.Prerelease && true == tagIsPrerelease {
+            integrity.Status = types.LevelFailed
+            integrity.Issues = append(integrity.Issues, "release of a pre-release tag is not marked prerelease")
         }
 
         if true == shaHexRegex.MatchString(release.TargetCommitish) && "" != tag.CommitSha && release.TargetCommitish != tag.CommitSha {
@@ -875,6 +888,43 @@ func fetchChangelogSources(
     return sources
 }
 
+/* only a changelog absent from the default branch is read at the tag: a major developed on its own branch keeps its changelog there, and a version missing from a changelog the default branch has still fails */
+func changelogSourcesAtTag(
+    headSources map[string]ChangelogSource,
+    tagName string,
+    fetchAtTag func(path string) ChangelogSource,
+) map[string]ChangelogSource {
+    if true == changelogSourcesHaveVersion(headSources, tagName) {
+        return headSources
+    }
+
+    merged := make(map[string]ChangelogSource, len(headSources))
+    for path, source := range headSources {
+        merged[path] = source
+        if nil == source.Err || false == isHttpStatus(source.Err, http.StatusNotFound) {
+            continue
+        }
+        if tagSource := fetchAtTag(path); nil == tagSource.Err {
+            merged[path] = tagSource
+        }
+    }
+
+    return merged
+}
+
+func changelogSourcesHaveVersion(changelogSources map[string]ChangelogSource, tagName string) bool {
+    for _, source := range changelogSources {
+        if nil != source.Err {
+            continue
+        }
+        if _, hasVersion := extractChangelogEntry(source.Content, tagName); true == hasVersion {
+            return true
+        }
+    }
+
+    return false
+}
+
 func classifyDiff(
     compareResponse *service.CompareResponse,
     previousTagName string,
@@ -955,7 +1005,7 @@ func auditPresentation(
     matches := titlePartsRegex.FindStringSubmatch(trimmedTitle)
     if nil == matches {
         result.Status = types.LevelWarning
-        result.Issues = append(result.Issues, "title format invalid (expected: <Name> vX.Y.Z - <Summary>)")
+        result.Issues = append(result.Issues, "title format invalid (expected: <Name> vX.Y.Z[-<pre-release>] - <Summary>)")
     } else {
         titleName := matches[1]
         titleVersion := matches[2]
@@ -1482,6 +1532,26 @@ func applyChangelogDateAndLinkChecks(version, previousTagName, content, changelo
     }
 
     if "" == previousTagName {
+        return
+    }
+
+    /* the first tag of a major links its release page, a compare across two majors' branches says nothing */
+    if semverParts(previousTagName)[0] != semverParts(version)[0] {
+        hasLinkReference := false
+        for _, match := range changelogLinkReference.FindAllStringSubmatch(content, -1) {
+            if match[1] == version {
+                hasLinkReference = true
+                break
+            }
+        }
+        if false == hasLinkReference {
+            result.Status = maxLevelStatus(result.Status, types.LevelWarning)
+            result.Issues = append(result.Issues, fmt.Sprintf(
+                "missing link reference `[%s]: ...` in %s",
+                version,
+                changelogPath,
+            ))
+        }
         return
     }
 

@@ -15,5 +15,15 @@
                 "title summary \"convertToPHPValue range validation and out-of-range helper\" must start with uppercase"
             ]
         }
+    },
+    "precision-soft/melody": {
+        "v4.0.0-rc.1": {
+            "changelog": [
+                {
+                    "issue": "release body and v4/CHANGELOG.md entry for v4.0.0-rc.1 differ significantly (overlap 0.01)",
+                    "reviewed_until": "2027-03-15"
+                }
+            ]
+        }
     }
 }

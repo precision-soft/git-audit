@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-16
+
+### Added
+
+- `cli/shared.go` — a semver pre-release version (`v4.0.0-rc.1`) is a version: tags, release titles and changelog headings and links carry it, where every one of them refused it
+- `cli/audit_command.go` — a configured changelog absent from the default branch (404) is read at the tag, merged into the default branch's sources and never replacing them, so a major developed on its own branch (melody `v4`) is audited against the changelog it shipped, while a version missing from a changelog the default branch has, or a changelog host that fails, is still reported
+- `config/project/project.go` — melody audits `v4/CHANGELOG.md`
+- `exceptions.json` — melody `v4.0.0-rc.1`: the release body is a summary linking the 494,572-character changelog section, beyond the 125,000 a release body holds; reviewed until the `v4.0.0` target, 2027-03-15
+
+### Changed
+
+- `cli/audit_command.go` — a release is a GitHub pre-release exactly when its tag carries a semver pre-release: a pre-release on a final tag still fails, and a pre-release tag whose release is not marked prerelease now fails too; the format messages name the pre-release form
+- `cli/audit_command.go` — the first tag of a major needs a link reference for its version, not a compare link: a compare across two majors' branches says nothing; a release within a major still needs its compare link
+- `cli/sync_command.go` — a configured changelog absent from the cloned branch is skipped while another configured changelog of the repository is present; with none present it is still an error
+
+### Fixed
+
+- `cli/shared.go` — a submodule pre-release tag (`integrations/<x>/v4.0.0-rc.1`) was audited as a core tag, with no release and no changelog entry of its own
+
 ## 2026-11-06
 
 ### Fixed
