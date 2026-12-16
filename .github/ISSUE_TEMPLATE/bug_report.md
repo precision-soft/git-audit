@@ -37,5 +37,4 @@ Relevant output (redact tokens and secrets).
 
 ---
 
-For security-sensitive issues, do **not** open a public issue — report it privately through
-[GitHub Security Advisories](https://github.com/precision-soft/git-audit/security/advisories/new).
+For security-sensitive issues, do **not** open a public issue — report it privately through [GitHub Security Advisories](https://github.com/precision-soft/git-audit/security/advisories/new).

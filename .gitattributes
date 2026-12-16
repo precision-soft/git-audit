@@ -1,9 +1,5 @@
-# source https://github.com/alexkaratarakis/gitattributes/blob/master/Web.gitattributes
-
-# auto detect (default value if not overwritten bellow)
 *                 text=auto
 
-# source code
 *.bash            text eol=lf
 *.bat             text eol=crlf
 *.cmd             text eol=crlf
@@ -38,10 +34,8 @@
 *.xml             text
 *.xhtml           text diff=html
 
-# docker
 Dockerfile        text
 
-# documentation
 *.ipynb           text
 *.markdown        text
 *.md              text
@@ -67,7 +61,6 @@ readme            text
 *README*          text
 TODO              text
 
-# templates
 *.dot             text
 *.ejs             text
 *.haml            text
@@ -84,7 +77,6 @@ TODO              text
 *.twig            text
 *.vue             text
 
-# configs
 *.cnf             text
 *.conf            text
 *.config          text
@@ -102,10 +94,8 @@ browserslist      text
 Makefile          text
 makefile          text
 
-# heroku
 Procfile          text
 
-# graphics
 *.ai              binary
 *.bmp             binary
 *.eps             binary
@@ -129,7 +119,6 @@ Procfile          text
 *.wbmp            binary
 *.webp            binary
 
-# audio
 *.kar             binary
 *.m4a             binary
 *.mid             binary
@@ -138,7 +127,6 @@ Procfile          text
 *.ogg             binary
 *.ra              binary
 
-# video
 *.3gpp            binary
 *.3gp             binary
 *.as              binary
@@ -157,7 +145,6 @@ Procfile          text
 *.swf             binary
 *.webm            binary
 
-# archives
 *.7z              binary
 *.gz              binary
 *.jar             binary
@@ -165,19 +152,15 @@ Procfile          text
 *.tar             binary
 *.zip             binary
 
-# fonts
 *.ttf             binary
 *.eot             binary
 *.otf             binary
 *.woff            binary
 *.woff2           binary
 
-# executables
 *.exe             binary
 *.pyc             binary
 
-# rc files (like .babelrc or .eslintrc)
 *.*rc             text
 
-# ignore files (like .npmignore or .gitignore)
 *.*ignore         text

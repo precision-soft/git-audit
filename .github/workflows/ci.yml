@@ -6,30 +6,19 @@ on:
     pull_request:
     workflow_dispatch:
 
-# read-only on purpose: this repository is never tagged and never released, so a write-scoped token
-# would have nothing to do here but be stolen.
 permissions:
     contents: read
 
-# a second push to the same branch makes the first run's answer worthless before it finishes
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
     cancel-in-progress: true
 
 jobs:
-    # mirrors .dev/validate/all.sh --e2e --audit, section for section, and checks both build
-    # configurations because the e2e harness sits behind `//go:build e2e`.
-    # There is deliberately NO gofmt check: this tree is indented with 4 spaces and `gofmt -w` would
-    # rewrite it wholesale. staticcheck does not check formatting, which is why it is safe to run.
     go:
         runs-on: ubuntu-latest
         timeout-minutes: 20
         steps:
             -   uses: actions/checkout@v7
-            # 1.26.x + check-latest is the same decision the Dockerfile makes by leaving the base image on a
-            # floating patch tag: every vulnerability reported here lived in the standard library, so
-            # pinning the patch would freeze the vulnerability rather than the findings. setup-go v7 reads
-            # go.mod's `go 1.26.0` as that exact patch, which is why the spec is written here.
             -   uses: actions/setup-go@v7
                 with:
                     go-version: 1.26.x
@@ -43,14 +32,10 @@ jobs:
                 run: go vet -tags=e2e ./...
             -   name: test
                 run: go test -count=1 ./...
-            # -count=1 because a cached pass would certify a binary that was never built
             -   name: test ( e2e )
                 run: go test -tags=e2e -count=1 ./...
-            # the parallel audit shares one client across up to 32 goroutines; the detector needs cgo, which the runner has
             -   name: test ( race )
                 run: go test -count=1 -race ./cli/ ./service/
-            # the versions are read back out of the dev image, so a rebuild and a CI run can never
-            # disagree about which analyser produced the findings
             -   name: read the pinned linter versions from the dev image
                 id: linters
                 run: |
@@ -73,16 +58,12 @@ jobs:
                     set -euo pipefail
                     staticcheck ./...
                     staticcheck -tags=e2e ./...
-            # exits 3 on a finding, not 1, and reaches the network for the vulnerability database —
-            # which is why the local gate keeps it behind `--audit`
             -   name: govulncheck
                 run: |
                     set -euo pipefail
                     govulncheck ./...
                     govulncheck -tags=e2e ./...
 
-    # a smoke run is all a gate can afford, and the seeds that matter are already regression cases:
-    # `go test` replays everything in cli/testdata/. This job looks for new ones.
     fuzz:
         runs-on: ubuntu-latest
         timeout-minutes: 20
