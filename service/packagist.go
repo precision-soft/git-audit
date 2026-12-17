@@ -5,6 +5,9 @@ import (
     "fmt"
     "net/http"
     "strings"
+
+    containercontract "github.com/precision-soft/melody/v4/container/contract"
+    "github.com/precision-soft/melody/v4/httpclient"
 )
 
 type PackagistVersion struct {
@@ -28,10 +31,10 @@ type packagistResponse struct {
 
 var packagistClient = newHttpClient()
 
-func GetPackagistPackageVersions(packageName string) ([]PackagistVersion, error) {
+func GetPackagistPackageVersions(runtimeInstance containercontract.Runtime, packageName string) ([]PackagistVersion, error) {
     url := fmt.Sprintf("https://repo.packagist.org/p2/%s.json", packageName)
 
-    response, doErr := requestWithRetry(packagistClient, http.MethodGet, url)
+    response, doErr := requestWithRetry(runtimeInstance, packagistClient, http.MethodGet, url, httpclient.RequestOptions{})
     if nil != doErr {
         return nil, doErr
     }

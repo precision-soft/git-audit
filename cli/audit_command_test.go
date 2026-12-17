@@ -12,8 +12,8 @@ import (
     "github.com/precision-soft/git-audit/service"
     "github.com/precision-soft/git-audit/types"
 
-    clicontract "github.com/precision-soft/melody/v3/cli/contract"
-    "github.com/precision-soft/melody/v3/cli/output"
+    clicontract "github.com/precision-soft/melody/v4/cli/contract"
+    "github.com/precision-soft/melody/v4/cli/output"
 )
 
 func TestCompareSemver(t *testing.T) {
@@ -480,14 +480,17 @@ func auditWithTitleIssue() []types.ProjectAudit {
 func renderAuditOutputForFormat(t *testing.T, format output.Format, audits []types.ProjectAudit) string {
     t.Helper()
 
-    option := output.NormalizeOption(output.DefaultOption())
+    option, optionErr := output.NormalizeOptions(output.Options{})
+    if nil != optionErr {
+        t.Fatalf("NormalizeOptions returned an error: %v", optionErr)
+    }
     option.Format = format
     option.NoColor = true
 
     envelope := output.NewEnvelope(
-        output.NewMeta("audit", nil, option, time.Now(), 0, output.Version{}),
+        output.NewMeta("audit", output.MetaConfig{Options: option, StartedAt: time.Now()}),
     )
-    envelope.Data = output.NewListPayload(audits, len(audits), option.Limit, option.Offset)
+    envelope.Data = output.NewListPayload(audits, output.ListPayloadConfig{Total: len(audits), Limit: option.Limit, Offset: option.Offset})
     if output.FormatTable == format {
         envelope.Table = buildAuditTable(audits, types.StatusOk, service.RateLimitInfo{})
     }
@@ -637,7 +640,7 @@ func TestAuditProjectsParallelAuditsEveryProject(t *testing.T) {
     }
     client, _ := fakeGithubApi(t, routes)
 
-    audits := auditProjectsParallel(client, projects, 32)
+    audits := auditProjectsParallel(newTestRuntime(t), client, projects, 32)
 
     if len(projects) != len(audits) {
         t.Fatalf("expected %d audits, got %d", len(projects), len(audits))
@@ -827,7 +830,7 @@ func TestAuditReleaseAcceptsAPreReleaseOnlyForAPreReleaseTag(t *testing.T) {
 
     for _, testCase := range cases {
         release := &service.GithubRelease{TagName: testCase.tag, Name: "Melody " + testCase.tag + " - Summary", Prerelease: testCase.prerelease}
-        audit := auditRelease(nil, "acme", "widget", service.GithubTag{Name: testCase.tag}, "", release, "Melody", "", PackagistAuditInfo{}, nil, nil)
+        audit := auditRelease(nil, nil, "acme", "widget", service.GithubTag{Name: testCase.tag}, "", release, "Melody", "", PackagistAuditInfo{}, nil, nil)
 
         if "" == testCase.wantIssue {
             if types.LevelOk != audit.Integrity.Status {
@@ -942,7 +945,7 @@ func TestChangelogSourcesAtTagKeepsAnUnavailableHostReported(t *testing.T) {
 
 func TestAuditReleaseJudgesNoPreReleaseOnAnInvalidTag(t *testing.T) {
     release := &service.GithubRelease{TagName: "release-1", Name: "Melody release-1 - Summary"}
-    audit := auditRelease(nil, "acme", "widget", service.GithubTag{Name: "release-1"}, "", release, "Melody", "", PackagistAuditInfo{}, nil, nil)
+    audit := auditRelease(nil, nil, "acme", "widget", service.GithubTag{Name: "release-1"}, "", release, "Melody", "", PackagistAuditInfo{}, nil, nil)
 
     issues := strings.Join(audit.Integrity.Issues, "\n")
     if false == strings.Contains(issues, "version format invalid") || true == strings.Contains(issues, "pre-release tag") {

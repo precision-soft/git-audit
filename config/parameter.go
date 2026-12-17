@@ -1,7 +1,7 @@
 package config
 
 import (
-    applicationcontract "github.com/precision-soft/melody/v3/application/contract"
+    configcontract "github.com/precision-soft/melody/v4/config/contract"
 )
 
 const (
@@ -14,12 +14,11 @@ const (
     EnvironmentGithubRawBase = "GITHUB_RAW_BASE"
 )
 
-/* melody's debug:parameters prints resolved values, and each spelling of the token is secret independently */
-func (instance *GithubAuditModule) RegisterParameters(registrar applicationcontract.ParameterRegistrar) {
-    registrar.RegisterSecretParameter(ParameterGithubToken, "%env(default::"+EnvironmentGithubToken+")%")
-    registrar.MarkParameterSecret(EnvironmentGithubToken)
-    registrar.RegisterParameter(ParameterGithubApiBase, "%env(default::"+EnvironmentGithubApiBase+")%")
-    registrar.RegisterParameter(ParameterGithubRawBase, "%env(default::"+EnvironmentGithubRawBase+")%")
+/* an empty default keeps every key optional: exceptions runs without a token, and an empty base keeps the public host */
+func EnvironmentKeys() []configcontract.EnvironmentKey {
+    return []configcontract.EnvironmentKey{
+        {Key: EnvironmentGithubToken, Parameter: ParameterGithubToken, Field: "config.EnvironmentKeys GITHUB_TOKEN", Secret: true},
+        {Key: EnvironmentGithubApiBase, Parameter: ParameterGithubApiBase, Field: "config.EnvironmentKeys GITHUB_API_BASE"},
+        {Key: EnvironmentGithubRawBase, Parameter: ParameterGithubRawBase, Field: "config.EnvironmentKeys GITHUB_RAW_BASE"},
+    }
 }
-
-var _ applicationcontract.ParameterModule = (*GithubAuditModule)(nil)

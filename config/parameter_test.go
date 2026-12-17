@@ -2,84 +2,66 @@ package config
 
 import (
     "testing"
+
+    configcontract "github.com/precision-soft/melody/v4/config/contract"
 )
 
-type recordingParameterRegistrar struct {
-    plain  map[string]any
-    secret map[string]any
-    marked []string
-}
+func environmentKeysByKey(t *testing.T) map[string]configcontract.EnvironmentKey {
+    t.Helper()
 
-func newRecordingParameterRegistrar() *recordingParameterRegistrar {
-    return &recordingParameterRegistrar{
-        plain:  map[string]any{},
-        secret: map[string]any{},
-    }
-}
-
-func (instance *recordingParameterRegistrar) RegisterParameter(name string, value any) {
-    instance.plain[name] = value
-}
-
-func (instance *recordingParameterRegistrar) RegisterSecretParameter(name string, value any) {
-    instance.secret[name] = value
-}
-
-func (instance *recordingParameterRegistrar) MarkParameterSecret(name string) {
-    instance.marked = append(instance.marked, name)
-}
-
-func TestRegisterParametersDeclaresTheTokenAsACredential(t *testing.T) {
-    registrar := newRecordingParameterRegistrar()
-
-    (&GithubAuditModule{}).RegisterParameters(registrar)
-
-    if 2 != len(registrar.plain) {
-        t.Fatalf("only the two base urls may be registered in clear text, got %v", registrar.plain)
+    keys := make(map[string]configcontract.EnvironmentKey)
+    for _, key := range EnvironmentKeys() {
+        if _, duplicate := keys[key.Key]; true == duplicate {
+            t.Fatalf("`%s` is declared twice", key.Key)
+        }
+        keys[key.Key] = key
     }
 
-    expectedValue := "%env(default::" + EnvironmentGithubToken + ")%"
-
-    value, registered := registrar.secret[ParameterGithubToken]
-
-    if false == registered {
-        t.Fatalf("`%s` must be registered as a secret parameter", ParameterGithubToken)
-    }
-
-    if value != expectedValue {
-        t.Fatalf("`%s` must resolve to `%s`, got `%v`", ParameterGithubToken, expectedValue, value)
-    }
+    return keys
 }
 
-func TestRegisterParametersMarksTheEnvironmentVariableSecret(t *testing.T) {
-    registrar := newRecordingParameterRegistrar()
-
-    (&GithubAuditModule{}).RegisterParameters(registrar)
-
-    if 1 != len(registrar.marked) || EnvironmentGithubToken != registrar.marked[0] {
-        t.Fatalf("`%s` must be marked secret, got %v", EnvironmentGithubToken, registrar.marked)
-    }
-}
-
-func TestRegisterParametersDeclaresTheBaseUrlsAsOptional(t *testing.T) {
-    registrar := newRecordingParameterRegistrar()
-
-    (&GithubAuditModule{}).RegisterParameters(registrar)
+func TestEnvironmentKeysFeedTheirParameters(t *testing.T) {
+    keys := environmentKeysByKey(t)
 
     expected := map[string]string{
-        ParameterGithubApiBase: "%env(default::" + EnvironmentGithubApiBase + ")%",
-        ParameterGithubRawBase: "%env(default::" + EnvironmentGithubRawBase + ")%",
+        EnvironmentGithubToken:   ParameterGithubToken,
+        EnvironmentGithubApiBase: ParameterGithubApiBase,
+        EnvironmentGithubRawBase: ParameterGithubRawBase,
     }
-    for name, expectedValue := range expected {
-        value, registered := registrar.plain[name]
-        if false == registered {
-            t.Fatalf("`%s` must be registered as a plain parameter", name)
+    if len(expected) != len(keys) {
+        t.Fatalf("expected %d keys, got %v", len(expected), keys)
+    }
+    for key, parameter := range expected {
+        declared, found := keys[key]
+        if false == found {
+            t.Fatalf("`%s` must be declared", key)
         }
-        if value != expectedValue {
-            t.Fatalf("`%s` must resolve to `%s`, got `%v`", name, expectedValue, value)
+        if parameter != declared.Parameter {
+            t.Fatalf("`%s` must feed `%s`, got `%s`", key, parameter, declared.Parameter)
         }
-        if _, secret := registrar.secret[name]; true == secret {
-            t.Fatalf("`%s` is a host, not a credential", name)
+        if "" == declared.Field {
+            t.Fatalf("`%s` must name its field, melody refuses the boot without one", key)
+        }
+    }
+}
+
+func TestEnvironmentKeysDeclareTheTokenAsACredential(t *testing.T) {
+    keys := environmentKeysByKey(t)
+
+    if false == keys[EnvironmentGithubToken].Secret {
+        t.Fatalf("`%s` must be declared secret", EnvironmentGithubToken)
+    }
+}
+
+func TestEnvironmentKeysDeclareTheBaseUrlsAsOptionalHosts(t *testing.T) {
+    keys := environmentKeysByKey(t)
+
+    for _, key := range []string{EnvironmentGithubApiBase, EnvironmentGithubRawBase} {
+        if true == keys[key].Secret {
+            t.Fatalf("`%s` is a host, not a credential", key)
+        }
+        if "" != keys[key].Default {
+            t.Fatalf("`%s` must default to empty so the public host is kept, got `%s`", key, keys[key].Default)
         }
     }
 }

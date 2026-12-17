@@ -1,8 +1,8 @@
 package service
 
 import (
-    melodyruntime "github.com/precision-soft/melody/v3/runtime"
-    runtimecontract "github.com/precision-soft/melody/v3/runtime/contract"
+    melodyruntime "github.com/precision-soft/melody/v4/container/runtime"
+    containercontract "github.com/precision-soft/melody/v4/container/contract"
 )
 
 const ServiceGithubRelease = "git-audit.github-release"
@@ -40,6 +40,6 @@ func (instance *GithubReleaseService) NewClientWithToken(token string) *GithubCl
     return client
 }
 
-func GithubReleaseServiceMustFromRuntime(runtimeInstance runtimecontract.Runtime) *GithubReleaseService {
+func GithubReleaseServiceMustFromRuntime(runtimeInstance containercontract.Runtime) *GithubReleaseService {
     return melodyruntime.MustFromRuntime[*GithubReleaseService](runtimeInstance, ServiceGithubRelease)
 }
