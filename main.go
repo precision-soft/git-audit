@@ -6,7 +6,7 @@ import (
 
     "github.com/precision-soft/git-audit/config"
 
-    melodyapplication "github.com/precision-soft/melody/v3/application"
+    melodyapplication "github.com/precision-soft/melody/v4/application"
 )
 
 var embeddedPublicFiles fs.FS = nil
@@ -14,8 +14,11 @@ var embeddedPublicFiles fs.FS = nil
 func main() {
     application := melodyapplication.NewApplication(
         context.Background(),
-        embeddedEnvFiles,
-        embeddedPublicFiles,
+        melodyapplication.ApplicationConfig{
+            EnvironmentFiles: embeddedEnvFiles,
+            PublicFiles:      embeddedPublicFiles,
+            EnvironmentKeys:  config.EnvironmentKeys(),
+        },
     )
 
     application.RegisterModule(config.NewGithubAuditModule())

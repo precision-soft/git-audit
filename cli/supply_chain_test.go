@@ -12,7 +12,15 @@ import (
     "github.com/precision-soft/git-audit/config/project"
     "github.com/precision-soft/git-audit/service"
     "github.com/precision-soft/git-audit/types"
+
+    "github.com/precision-soft/melody/v4/container"
+    containercontract "github.com/precision-soft/melody/v4/container/contract"
+    "github.com/precision-soft/melody/v4/container/runtime"
 )
+
+func newTestRuntime(t *testing.T) containercontract.Runtime {
+    return runtime.NewRun(t.Context(), container.NewContainer(container.ContainerConfig{}).NewScope())
+}
 
 func TestParseSupplyChainChecksAll(t *testing.T) {
     checks, parseErr := parseSupplyChainChecks("all")
@@ -121,7 +129,7 @@ func TestApplySupplyChainAuditsRecordsPerProjectFailures(t *testing.T) {
         fetchErrorAudit,
     }
 
-    if applyErr := applySupplyChainAudits(client, audits, "signed-tags", false); nil != applyErr {
+    if applyErr := applySupplyChainAudits(newTestRuntime(t), client, audits, "signed-tags", false); nil != applyErr {
         t.Fatalf("one failing project must not abort the command, got %v", applyErr)
     }
 
@@ -151,7 +159,7 @@ func TestSupplyChainIssueOrderIsStable(t *testing.T) {
 
     for run := 0; 50 > run; run++ {
         audits := []types.ProjectAudit{projectAuditWithRelease("widget", "v1.0.0")}
-        if applyErr := applySupplyChainAudits(client, audits, "checksums,sbom", true); nil != applyErr {
+        if applyErr := applySupplyChainAudits(newTestRuntime(t), client, audits, "checksums,sbom", true); nil != applyErr {
             t.Fatal(applyErr)
         }
         actual := audits[0].Releases[0].SupplyChain.Issues

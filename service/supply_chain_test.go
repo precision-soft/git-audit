@@ -23,7 +23,7 @@ func TestHasArtifactAttestation(t *testing.T) {
                 statusCode: test.statusCode,
                 body:       []byte(test.body),
             }}}
-            actual, checkErr := client.HasArtifactAttestation("precision-soft", "git-audit", "sha256:abc")
+            actual, checkErr := client.HasArtifactAttestation(newTestRuntime(t), "precision-soft", "git-audit", "sha256:abc")
             if nil != checkErr {
                 t.Fatalf("unexpected error: %v", checkErr)
             }
@@ -36,7 +36,7 @@ func TestHasArtifactAttestation(t *testing.T) {
 
 func TestHasArtifactAttestationWithoutDigest(t *testing.T) {
     client := &GithubClient{}
-    actual, checkErr := client.HasArtifactAttestation("precision-soft", "git-audit", " ")
+    actual, checkErr := client.HasArtifactAttestation(newTestRuntime(t), "precision-soft", "git-audit", " ")
     if nil != checkErr || true == actual {
         t.Fatalf("expected false without error, got %t and %v", actual, checkErr)
     }
@@ -47,7 +47,7 @@ func TestGetTagVerificationEscapesTheTagName(t *testing.T) {
     client := &GithubClient{httpClient: fake}
 
     for _, tag := range []string{"v1.0#x", "v1%2e0", "integrations/bunorm/v1.0.0"} {
-        if _, _, verifyErr := client.GetTagVerification("acme", "widget", tag); nil != verifyErr {
+        if _, _, verifyErr := client.GetTagVerification(newTestRuntime(t), "acme", "widget", tag); nil != verifyErr {
             t.Fatal(verifyErr)
         }
     }

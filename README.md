@@ -73,7 +73,7 @@ To create the token, either:
 
 Precedence for the token: `--token` flag > `GITHUB_TOKEN` from `.env.local` / `.env`. The token is optional at boot: `exceptions` runs without one, while `audit` and `sync` stop with `github token required` when neither source provides it.
 
-The token is registered as a **secret** parameter, so `debug:parameters` renders it as `********` instead of in clear text — under both the `github.token` name and the `GITHUB_TOKEN` key melody registers from the `.env` artifacts.
+`GITHUB_TOKEN` is declared as a **secret** key feeding the `github.token` parameter, so `debug:parameters` renders both its template and its value as `********` instead of in clear text. `GITHUB_API_BASE` and `GITHUB_RAW_BASE` feed `github.api_base` and `github.raw_base`; all three default to empty.
 
 > **Do not build with `-tags melody_env_embedded` from a checkout whose `.env.local` holds a real token.** That tag embeds `.env*` into the binary, `.env.local` included, so the credential ships inside the executable. The tag exists for environments that have no `.env` file next to the binary; give it an `.env.local` written for that purpose.
 
@@ -225,7 +225,7 @@ Bulk-clone all known projects up front (optional, for warm cache):
 
 ## Output formats
 
-Inherits melody's standard flags: `--format=json`, `--format=table` (default), debug flags. `--limit` and `--offset` window the projects in `audit --format=json`; tables and `sync` always return everything. When available, rate-limit info is printed as a summary line on tables.
+Inherits melody's standard flags: `--format=json`, `--format=table` (default), debug flags. `--limit` and `--offset` window the projects in `audit --format=json`; tables and `sync` always return everything. Leave `--limit` out for every project: `--limit=0` lists none, and the payload reports a limit or an offset left out as `null`. When available, rate-limit info is printed as a summary line on tables.
 
 ## Resilience
 

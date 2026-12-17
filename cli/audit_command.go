@@ -15,9 +15,9 @@ import (
     "github.com/precision-soft/git-audit/service"
     "github.com/precision-soft/git-audit/types"
 
-    clicontract "github.com/precision-soft/melody/v3/cli/contract"
-    "github.com/precision-soft/melody/v3/cli/output"
-    runtimecontract "github.com/precision-soft/melody/v3/runtime/contract"
+    clicontract "github.com/precision-soft/melody/v4/cli/contract"
+    "github.com/precision-soft/melody/v4/cli/output"
+    containercontract "github.com/precision-soft/melody/v4/container/contract"
 )
 
 const (
@@ -161,7 +161,7 @@ func (instance *AuditCommand) Flags() []clicontract.Flag {
 }
 
 func (instance *AuditCommand) Run(
-    runtimeInstance runtimecontract.Runtime,
+    runtimeInstance containercontract.Runtime,
     commandContext *clicontract.CommandContext,
 ) error {
     startedAt := time.Now()
@@ -202,13 +202,16 @@ func (instance *AuditCommand) Run(
     if nil != resolveErr {
         return resolveErr
     }
-    option := output.NormalizeOption(output.ParseOptionFromCommand(commandContext))
-    if 1 > option.TableMaxWidth {
+    option, optionErr := output.NormalizeOptions(output.ParseOptionsFromCommand(commandContext))
+    if nil != optionErr {
+        return optionErr
+    }
+    if true == option.TableMaxWidth.IsAbsent() {
         option.TableMaxWidth = autoTableMaxWidth()
     }
 
-    audits := auditProjectsParallel(githubClient, projects, parallelism)
-    if supplyErr := applySupplyChainAudits(githubClient, audits, commandContext.String(flagSupplyChain), commandContext.Bool(flagSupplyChainFail)); nil != supplyErr {
+    audits := auditProjectsParallel(runtimeInstance, githubClient, projects, parallelism)
+    if supplyErr := applySupplyChainAudits(runtimeInstance, githubClient, audits, commandContext.String(flagSupplyChain), commandContext.Bool(flagSupplyChainFail)); nil != supplyErr {
         return supplyErr
     }
 
@@ -238,11 +241,12 @@ func (instance *AuditCommand) Run(
 
     meta := output.NewMeta(
         instance.Name(),
-        commandContext.Args().Slice(),
-        option,
-        startedAt,
-        time.Since(startedAt),
-        output.Version{},
+        output.MetaConfig{
+            Arguments: commandContext.Args().Slice(),
+            Options:   option,
+            StartedAt: startedAt,
+            Duration:  time.Since(startedAt),
+        },
     )
 
     envelope := output.NewEnvelope(meta)
@@ -250,11 +254,17 @@ func (instance *AuditCommand) Run(
     if output.FormatTable == option.Format {
         envelope.Table = buildAuditTable(audits, globalStatus, githubClient.RateLimit())
     } else {
+        windowedAudits, windowErr := output.WindowItems(audits, option.Limit, option.Offset)
+        if nil != windowErr {
+            return windowErr
+        }
         envelope.Data = output.NewListPayload(
-            output.WindowItems(audits, option.Limit, option.Offset),
-            len(audits),
-            option.Limit,
-            option.Offset,
+            windowedAudits,
+            output.ListPayloadConfig{
+                Total:  len(audits),
+                Limit:  option.Limit,
+                Offset: option.Offset,
+            },
         )
     }
 
@@ -322,8 +332,8 @@ func buildAuditTable(audits []types.ProjectAudit, globalStatus types.Status, rat
             diffStatus = audit.DiffDisplay
         }
 
-        summaryBlock.AddRow(
-            audit.OrganizationName+"/"+audit.RepositoryName,
+        summaryBlock.AddRow([]string{
+            audit.OrganizationName + "/" + audit.RepositoryName,
             fmt.Sprintf("%d", audit.TagCount),
             submoduleColumn,
             fmt.Sprintf("%d", audit.ReleaseCount),
@@ -335,7 +345,7 @@ func buildAuditTable(audits []types.ProjectAudit, globalStatus types.Status, rat
             audit.PresentationDisplay,
             string(audit.SupplyChainStatus),
             string(audit.Status),
-        )
+        })
     }
 
     var fetchErrorAudits []types.ProjectAudit
@@ -348,10 +358,10 @@ func buildAuditTable(audits []types.ProjectAudit, globalStatus types.Status, rat
     if 0 < len(fetchErrorAudits) {
         fetchBlock := builder.AddBlock("FETCH ERRORS", []string{"repo", "error"})
         for _, audit := range fetchErrorAudits {
-            fetchBlock.AddRow(
-                audit.OrganizationName+"/"+audit.RepositoryName,
+            fetchBlock.AddRow([]string{
+                audit.OrganizationName + "/" + audit.RepositoryName,
                 audit.FetchError,
-            )
+            })
         }
     }
 
@@ -405,7 +415,7 @@ func buildAuditTable(audits []types.ProjectAudit, globalStatus types.Status, rat
 
         block := builder.AddBlock(repositoryKey, []string{"version", "level", "issue"})
         for _, row := range rows {
-            block.AddRow(row.version, row.level, row.issue)
+            block.AddRow([]string{row.version, row.level, row.issue})
         }
     }
 
@@ -425,7 +435,7 @@ func validateConcurrency(parallelism int) error {
     return nil
 }
 
-func auditProjectsParallel(client *service.GithubClient, projects []project.ProjectConfig, parallelism int) []types.ProjectAudit {
+func auditProjectsParallel(runtimeInstance containercontract.Runtime, client *service.GithubClient, projects []project.ProjectConfig, parallelism int) []types.ProjectAudit {
     audits := make([]types.ProjectAudit, len(projects))
 
     semaphore := make(chan struct{}, parallelism)
@@ -438,7 +448,7 @@ func auditProjectsParallel(client *service.GithubClient, projects []project.Proj
             defer waitGroup.Done()
             defer func() { <-semaphore }()
 
-            audit, auditErr := auditProject(client, configuration)
+            audit, auditErr := auditProject(runtimeInstance, client, configuration)
             if nil != auditErr {
                 audits[slot] = buildFetchErrorAudit(configuration, auditErr)
                 return
@@ -467,7 +477,7 @@ func filterProjects(projects []project.ProjectConfig, repositoryFilter string) [
     return filtered
 }
 
-func auditProject(client *service.GithubClient, projectConfig project.ProjectConfig) (*types.ProjectAudit, error) {
+func auditProject(runtimeInstance containercontract.Runtime, client *service.GithubClient, projectConfig project.ProjectConfig) (*types.ProjectAudit, error) {
     organization, repository := parseGithubUrl(projectConfig.GithubUrl)
     packagistPackage := parsePackagistUrl(projectConfig.PackagistUrl)
 
@@ -476,12 +486,12 @@ func auditProject(client *service.GithubClient, projectConfig project.ProjectCon
         projectName = deriveProjectName(repository)
     }
 
-    tags, tagsErr := client.GetTags(organization, repository)
+    tags, tagsErr := client.GetTags(runtimeInstance, organization, repository)
     if nil != tagsErr {
         return nil, fmt.Errorf("get tags: %w", tagsErr)
     }
 
-    releases, releasesErr := client.GetReleases(organization, repository)
+    releases, releasesErr := client.GetReleases(runtimeInstance, organization, repository)
     if nil != releasesErr {
         return nil, fmt.Errorf("get releases: %w", releasesErr)
     }
@@ -510,10 +520,10 @@ func auditProject(client *service.GithubClient, projectConfig project.ProjectCon
         tagSet[tag.Name] = true
     }
 
-    packagistInfo := fetchPackagistVersions(packagistPackage)
+    packagistInfo := fetchPackagistVersions(runtimeInstance, packagistPackage)
 
     changelogPaths := resolveChangelogPaths(projectConfig)
-    changelogSources := fetchChangelogSources(client, organization, repository, changelogPaths)
+    changelogSources := fetchChangelogSources(runtimeInstance, client, organization, repository, changelogPaths)
 
     var releaseAudits []types.ReleaseAudit
 
@@ -525,11 +535,12 @@ func auditProject(client *service.GithubClient, projectConfig project.ProjectCon
 
         tagName := tag.Name
         tagChangelogSources := changelogSourcesAtTag(changelogSources, tagName, func(path string) ChangelogSource {
-            content, err := client.GetFileContentAtRef(organization, repository, path, tagName)
+            content, err := client.GetFileContentAtRef(runtimeInstance, organization, repository, path, tagName)
             return ChangelogSource{Content: content, Err: err}
         })
 
         releaseAudit := auditRelease(
+            runtimeInstance,
             client,
             organization,
             repository,
@@ -591,6 +602,7 @@ func sortReleaseAudits(releaseAudits []types.ReleaseAudit) {
 }
 
 func auditRelease(
+    runtimeInstance containercontract.Runtime,
     client *service.GithubClient,
     organization string,
     repository string,
@@ -665,6 +677,7 @@ func auditRelease(
     }
 
     diffAudit := auditDiff(
+        runtimeInstance,
         client,
         organization,
         repository,
@@ -870,6 +883,7 @@ func auditChangelog(
 }
 
 func fetchChangelogSources(
+    runtimeInstance containercontract.Runtime,
     client *service.GithubClient,
     organization string,
     repository string,
@@ -878,7 +892,7 @@ func fetchChangelogSources(
     sources := make(map[string]ChangelogSource, len(changelogPaths))
 
     for _, path := range changelogPaths {
-        content, err := client.GetFileContentAtRef(organization, repository, path, "HEAD")
+        content, err := client.GetFileContentAtRef(runtimeInstance, organization, repository, path, "HEAD")
         sources[path] = ChangelogSource{
             Content: content,
             Err:     err,
@@ -965,6 +979,7 @@ func classifyDiff(
 }
 
 func auditDiff(
+    runtimeInstance containercontract.Runtime,
     client *service.GithubClient,
     organization string,
     repository string,
@@ -979,7 +994,7 @@ func auditDiff(
         }
     }
 
-    compareResponse, err := client.CompareTags(organization, repository, previousTagName, currentTagName)
+    compareResponse, err := client.CompareTags(runtimeInstance, organization, repository, previousTagName, currentTagName)
     if nil != err {
         return DiffAuditResult{
             Status:      types.LevelFailed,
@@ -1322,7 +1337,7 @@ func buildFetchErrorAudit(projectConfig project.ProjectConfig, fetchErr error) t
     }
 }
 
-func fetchPackagistVersions(packagistPackage string) PackagistAuditInfo {
+func fetchPackagistVersions(runtimeInstance containercontract.Runtime, packagistPackage string) PackagistAuditInfo {
     if "" == packagistPackage {
         return PackagistAuditInfo{
             Versions: nil,
@@ -1331,7 +1346,7 @@ func fetchPackagistVersions(packagistPackage string) PackagistAuditInfo {
         }
     }
 
-    versions, err := service.GetPackagistPackageVersions(packagistPackage)
+    versions, err := service.GetPackagistPackageVersions(runtimeInstance, packagistPackage)
     if nil != err {
         return PackagistAuditInfo{
             Versions: nil,
@@ -1356,7 +1371,7 @@ func fetchPackagistVersions(packagistPackage string) PackagistAuditInfo {
 func renderAuditOutput(
     writer io.Writer,
     envelope output.Envelope,
-    option output.Option,
+    option output.Options,
     audits []types.ProjectAudit,
 ) error {
     if renderErr := output.Render(writer, envelope, option); nil != renderErr {
