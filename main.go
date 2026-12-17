@@ -18,6 +18,7 @@ func main() {
             EnvironmentFiles: embeddedEnvFiles,
             PublicFiles:      embeddedPublicFiles,
             EnvironmentKeys:  config.EnvironmentKeys(),
+            Version:          applicationVersion(),
         },
     )
 

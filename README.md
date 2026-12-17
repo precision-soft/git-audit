@@ -41,6 +41,8 @@ cd git-audit
 go build -o git-audit .
 ```
 
+`git-audit --version` prints the version a build links with `-ldflags "-X main.version=vX.Y.Z"`, otherwise the version Go stamps: the module version after `go install`, a pseudo-version of the commit for a source build in the clone, and `dev` for `go run`.
+
 After `go install`, the Go binary directory must be on your `PATH`. The binary reads its configuration from the directory it sits in, and `go install` copies only the binary, so put both the repository's [`.env`](./.env) and the `.env.local` below next to it; that directory must also be writable, because the logs go to `var/` there. Without the `.env` the binary starts as an http server instead of a command line tool:
 
 ```bash

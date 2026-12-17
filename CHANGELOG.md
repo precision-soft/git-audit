@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Added
+
+- `version.go` — `--version` and the help header show the version: the one a release build links with `-ldflags "-X main.version=vX.Y.Z"`, otherwise the version Go stamps (the module version after `go install`, a pseudo-version of the commit for a source build), and `dev` for `go run`
+
 ### Changed
 
 - `go.mod` — built against melody `v4.0.0-rc.1`, the published module, where it was `v3.14.0`
