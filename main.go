@@ -1,7 +1,6 @@
 package main
 
 import (
-    "context"
     "io/fs"
 
     "github.com/precision-soft/git-audit/config"
@@ -12,8 +11,11 @@ import (
 var embeddedPublicFiles fs.FS = nil
 
 func main() {
+    signalContext, stop := melodyapplication.NewSignalContext()
+    defer stop()
+
     application := melodyapplication.NewApplication(
-        context.Background(),
+        signalContext,
         melodyapplication.ApplicationConfig{
             EnvironmentFiles: embeddedEnvFiles,
             PublicFiles:      embeddedPublicFiles,

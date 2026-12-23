@@ -15,7 +15,9 @@ import (
     "regexp"
     "strings"
     "sync"
+    "syscall"
     "testing"
+    "time"
 )
 
 /* every line melody writes around a command starts with an ANSI escape */
@@ -662,5 +664,60 @@ func TestBinaryRejectsConcurrencyOutOfRange(t *testing.T) {
         if 0 == result.exitCode || false == strings.Contains(result.stdout+result.stderr, "--concurrency must be between 1 and 32") {
             t.Errorf("--concurrency=%s must be refused, exit %d:\n%s%s", value, result.exitCode, result.stdout, result.stderr)
         }
+    }
+}
+
+/* a process killed by the signal reports the exit code -1, one that shuts down reports its own */
+func TestBinaryShutsDownOnAnInterruptDuringARequest(t *testing.T) {
+    requestStarted := make(chan struct{})
+    var startedOnce sync.Once
+    releaseServer := make(chan struct{})
+
+    fake := &fakeGithub{conditionalGet: make(map[string]int), authorizations: make(map[string]int)}
+    fake.server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+        startedOnce.Do(func() { close(requestStarted) })
+        select {
+        case <-request.Context().Done():
+        case <-releaseServer:
+        }
+    }))
+    t.Cleanup(fake.server.Close)
+    t.Cleanup(func() { close(releaseServer) })
+    pointBinaryAt(t, fake)
+
+    command := exec.Command(binaryPath, "audit", "--config", manifestPath(t, "manifest-replace.json"), "--format", "json")
+    command.Dir = t.TempDir()
+    if startErr := command.Start(); nil != startErr {
+        t.Fatalf("starting the audit: %v", startErr)
+    }
+
+    finished := make(chan struct{})
+    go func() {
+        command.Wait()
+        close(finished)
+    }()
+    t.Cleanup(func() {
+        command.Process.Kill()
+        <-finished
+    })
+
+    select {
+    case <-requestStarted:
+    case <-time.After(10 * time.Second):
+        t.Fatal("the audit sent no request")
+    }
+
+    if signalErr := command.Process.Signal(syscall.SIGINT); nil != signalErr {
+        t.Fatalf("interrupting the audit: %v", signalErr)
+    }
+
+    select {
+    case <-finished:
+    case <-time.After(10 * time.Second):
+        t.Fatal("the interrupted audit kept waiting for its request")
+    }
+
+    if exitCode := command.ProcessState.ExitCode(); 0 >= exitCode {
+        t.Fatalf("expected the interrupted audit to shut down with a failure of its own, got exit code %d", exitCode)
     }
 }
