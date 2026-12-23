@@ -57,7 +57,7 @@ func TestAnUnwritableCacheDirectoryDoesNotFailTheRequest(t *testing.T) {
     client.SetCacheDir(blocker)
 
     var tags []GithubTag
-    if getErr := client.get(server.URL+"/repos/acme/widget/tags", &tags); nil != getErr {
+    if getErr := client.get(newTestRuntime(t), server.URL+"/repos/acme/widget/tags", &tags); nil != getErr {
         t.Fatalf("a cache that cannot be written must degrade to no cache, got %v", getErr)
     }
     if 1 != len(tags) || "v1.0.0" != tags[0].Name {
@@ -84,7 +84,7 @@ func TestCachedResponseIsReplayedOnNotModified(t *testing.T) {
 
     for run := 0; 2 > run; run++ {
         var tags []GithubTag
-        if getErr := client.get(server.URL+"/repos/acme/widget/tags", &tags); nil != getErr {
+        if getErr := client.get(newTestRuntime(t), server.URL+"/repos/acme/widget/tags", &tags); nil != getErr {
             t.Fatalf("run %d: %v", run, getErr)
         }
         if 1 != len(tags) || "v1.0.0" != tags[0].Name {
@@ -112,7 +112,7 @@ func TestCacheKeyIgnoresTheToken(t *testing.T) {
         client.SetEndpoints(server.URL, server.URL)
         client.SetCacheDir(directory)
         var tags []GithubTag
-        if getErr := client.get(server.URL+"/repos/acme/widget/tags", &tags); nil != getErr {
+        if getErr := client.get(newTestRuntime(t), server.URL+"/repos/acme/widget/tags", &tags); nil != getErr {
             t.Fatal(getErr)
         }
     }

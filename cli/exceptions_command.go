@@ -6,9 +6,9 @@ import (
     "strings"
     "time"
 
-    clicontract "github.com/precision-soft/melody/v3/cli/contract"
-    "github.com/precision-soft/melody/v3/cli/output"
-    runtimecontract "github.com/precision-soft/melody/v3/runtime/contract"
+    clicontract "github.com/precision-soft/melody/v4/cli/contract"
+    "github.com/precision-soft/melody/v4/cli/output"
+    containercontract "github.com/precision-soft/melody/v4/container/contract"
 )
 
 type ExceptionsCommand struct{}
@@ -35,7 +35,7 @@ func (instance *ExceptionsCommand) Flags() []clicontract.Flag {
 }
 
 func (instance *ExceptionsCommand) Run(
-    _ runtimecontract.Runtime,
+    _ containercontract.Runtime,
     commandContext *clicontract.CommandContext,
 ) error {
     startedAt := time.Now()
@@ -47,15 +47,19 @@ func (instance *ExceptionsCommand) Run(
         return fmt.Errorf("load exceptions: %w", loadErr)
     }
 
-    option := output.NormalizeOption(output.ParseOptionFromCommand(commandContext))
+    option, optionErr := output.NormalizeOptions(output.ParseOptionsFromCommand(commandContext))
+    if nil != optionErr {
+        return optionErr
+    }
 
     meta := output.NewMeta(
         instance.Name(),
-        commandContext.Args().Slice(),
-        option,
-        startedAt,
-        time.Since(startedAt),
-        output.Version{},
+        output.MetaConfig{
+            Arguments: commandContext.Args().Slice(),
+            Options:   option,
+            StartedAt: startedAt,
+            Duration:  time.Since(startedAt),
+        },
     )
 
     envelope := output.NewEnvelope(meta)
@@ -113,7 +117,7 @@ func (instance *ExceptionsCommand) Run(
                                 reviewedUntil += " (expired)"
                             }
                         }
-                        block.AddRow(version, level, entry.Issue, reviewedUntil)
+                        block.AddRow([]string{version, level, entry.Issue, reviewedUntil})
                     }
                 }
             }

@@ -9,6 +9,8 @@ import (
 
     "github.com/precision-soft/git-audit/service"
     "github.com/precision-soft/git-audit/types"
+
+    containercontract "github.com/precision-soft/melody/v4/container/contract"
 )
 
 type assetRequirement struct {
@@ -24,7 +26,7 @@ var assetRequirements = []assetRequirement{
 }
 
 /* a project whose calls fail carries the failure on its supply-chain level, as the main pass does with a fetch error */
-func applySupplyChainAudits(githubClient *service.GithubClient, audits []types.ProjectAudit, requestedChecks string, failOnFinding bool) error {
+func applySupplyChainAudits(runtimeInstance containercontract.Runtime, githubClient *service.GithubClient, audits []types.ProjectAudit, requestedChecks string, failOnFinding bool) error {
     checks, parseErr := parseSupplyChainChecks(requestedChecks)
     if nil != parseErr || 0 == len(checks) {
         return parseErr
@@ -38,7 +40,7 @@ func applySupplyChainAudits(githubClient *service.GithubClient, audits []types.P
         if "" != audit.FetchError {
             continue
         }
-        releases, fetchErr := githubClient.GetReleases(audit.OrganizationName, audit.RepositoryName)
+        releases, fetchErr := githubClient.GetReleases(runtimeInstance, audit.OrganizationName, audit.RepositoryName)
         byTag := make(map[string]service.GithubRelease, len(releases))
         for _, release := range releases {
             byTag[release.TagName] = release
@@ -49,7 +51,7 @@ func applySupplyChainAudits(githubClient *service.GithubClient, audits []types.P
             if nil != fetchErr {
                 result = types.LevelResult{Status: issueStatus, Issues: []string{supplyChainUnavailable + fetchErr.Error()}}
             } else {
-                result = auditReleaseSupplyChain(githubClient, audit, releaseAudit.TagName, byTag[releaseAudit.TagName], checks, issueStatus)
+                result = auditReleaseSupplyChain(runtimeInstance, githubClient, audit, releaseAudit.TagName, byTag[releaseAudit.TagName], checks, issueStatus)
             }
             releaseAudit.SupplyChain = result
             releaseAudit.Status = computeReleaseStatus(*releaseAudit)
@@ -60,6 +62,7 @@ func applySupplyChainAudits(githubClient *service.GithubClient, audits []types.P
 }
 
 func auditReleaseSupplyChain(
+    runtimeInstance containercontract.Runtime,
     githubClient *service.GithubClient,
     audit *types.ProjectAudit,
     tag string,
@@ -73,7 +76,7 @@ func auditReleaseSupplyChain(
         result.Issues = append(result.Issues, issue)
     }
     if true == checks["signed-tags"] {
-        verified, reason, verifyErr := githubClient.GetTagVerification(audit.OrganizationName, audit.RepositoryName, tag)
+        verified, reason, verifyErr := githubClient.GetTagVerification(runtimeInstance, audit.OrganizationName, audit.RepositoryName, tag)
         switch {
         case true == isHttpStatus(verifyErr, http.StatusNotFound):
             addIssue("tag signature is not verified (tag reference not found)")
@@ -98,7 +101,7 @@ func auditReleaseSupplyChain(
         var attestationErr error
         for _, asset := range release.Assets {
             var attested bool
-            attested, attestationErr = githubClient.HasArtifactAttestation(audit.OrganizationName, audit.RepositoryName, asset.Digest)
+            attested, attestationErr = githubClient.HasArtifactAttestation(runtimeInstance, audit.OrganizationName, audit.RepositoryName, asset.Digest)
             if nil != attestationErr || true == attested {
                 hasAttestation = attested
                 break

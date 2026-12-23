@@ -13,9 +13,9 @@ import (
 
     "github.com/precision-soft/git-audit/service"
 
-    clicontract "github.com/precision-soft/melody/v3/cli/contract"
-    "github.com/precision-soft/melody/v3/cli/output"
-    runtimecontract "github.com/precision-soft/melody/v3/runtime/contract"
+    clicontract "github.com/precision-soft/melody/v4/cli/contract"
+    "github.com/precision-soft/melody/v4/cli/output"
+    containercontract "github.com/precision-soft/melody/v4/container/contract"
 )
 
 const (
@@ -84,7 +84,7 @@ func (instance *SyncCommand) Flags() []clicontract.Flag {
 }
 
 func (instance *SyncCommand) Run(
-    runtimeInstance runtimecontract.Runtime,
+    runtimeInstance containercontract.Runtime,
     commandContext *clicontract.CommandContext,
 ) error {
     startedAt := time.Now()
@@ -103,17 +103,21 @@ func (instance *SyncCommand) Run(
     if nil != resolveErr {
         return resolveErr
     }
-    option := output.NormalizeOption(output.ParseOptionFromCommand(commandContext))
-    if 1 > option.TableMaxWidth {
+    option, optionErr := output.NormalizeOptions(output.ParseOptionsFromCommand(commandContext))
+    if nil != optionErr {
+        return optionErr
+    }
+    if true == option.TableMaxWidth.IsAbsent() {
         option.TableMaxWidth = autoTableMaxWidth()
     }
     meta := output.NewMeta(
         instance.Name(),
-        commandContext.Args().Slice(),
-        option,
-        startedAt,
-        time.Since(startedAt),
-        output.Version{},
+        output.MetaConfig{
+            Arguments: commandContext.Args().Slice(),
+            Options:   option,
+            StartedAt: startedAt,
+            Duration:  time.Since(startedAt),
+        },
     )
     envelope := output.NewEnvelope(meta)
 
@@ -148,7 +152,7 @@ func (instance *SyncCommand) Run(
             continue
         }
 
-        releases, listErr := githubClient.GetReleases(organization, repository)
+        releases, listErr := githubClient.GetReleases(runtimeInstance, organization, repository)
         if nil != listErr {
             results = append(results, syncResult{
                 Repository: repository,
@@ -271,7 +275,7 @@ func (instance *SyncCommand) Run(
                     continue
                 }
 
-                updateErr := githubClient.UpdateRelease(organization, repository, release.Id, foldedBody, desiredName)
+                updateErr := githubClient.UpdateRelease(runtimeInstance, organization, repository, release.Id, foldedBody, desiredName)
                 if nil != updateErr {
                     results = append(results, syncResult{
                         Repository: repository,
@@ -324,7 +328,7 @@ func (instance *SyncCommand) Run(
         for _, repositoryKey := range repositories {
             block := builder.AddBlock(repositoryKey, []string{"tag", "status", "message"})
             for _, row := range byRepository[repositoryKey] {
-                block.AddRow(row.Tag, row.Status, row.Message)
+                block.AddRow([]string{row.Tag, row.Status, row.Message})
             }
         }
         envelope.Table = builder.Build()

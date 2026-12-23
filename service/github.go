@@ -9,8 +9,9 @@ import (
     "sync"
     "time"
 
-    "github.com/precision-soft/melody/v3/httpclient"
-    httpclientcontract "github.com/precision-soft/melody/v3/httpclient/contract"
+    containercontract "github.com/precision-soft/melody/v4/container/contract"
+    "github.com/precision-soft/melody/v4/httpclient"
+    httpclientcontract "github.com/precision-soft/melody/v4/httpclient/contract"
 )
 
 const githubApiBase = "https://api.github.com"
@@ -166,14 +167,14 @@ type githubTagApiResponse struct {
     } `json:"commit"`
 }
 
-func (instance *GithubClient) GetTags(organization, repository string) ([]GithubTag, error) {
+func (instance *GithubClient) GetTags(runtimeInstance containercontract.Runtime, organization, repository string) ([]GithubTag, error) {
     var all []GithubTag
 
     for page := 1; ; page++ {
         urlString := fmt.Sprintf("%s/repos/%s/%s/tags?per_page=%d&page=%d", instance.apiBase, organization, repository, perPage, page)
 
         var batch []githubTagApiResponse
-        if getErr := instance.get(urlString, &batch); nil != getErr {
+        if getErr := instance.get(runtimeInstance, urlString, &batch); nil != getErr {
             return nil, fmt.Errorf("page %d: %w", page, getErr)
         }
 
@@ -192,14 +193,14 @@ func (instance *GithubClient) GetTags(organization, repository string) ([]Github
     return all, nil
 }
 
-func (instance *GithubClient) GetReleases(organization, repository string) ([]GithubRelease, error) {
+func (instance *GithubClient) GetReleases(runtimeInstance containercontract.Runtime, organization, repository string) ([]GithubRelease, error) {
     var all []GithubRelease
 
     for page := 1; ; page++ {
         urlString := fmt.Sprintf("%s/repos/%s/%s/releases?per_page=%d&page=%d", instance.apiBase, organization, repository, perPage, page)
 
         var batch []GithubRelease
-        if getErr := instance.get(urlString, &batch); nil != getErr {
+        if getErr := instance.get(runtimeInstance, urlString, &batch); nil != getErr {
             return nil, fmt.Errorf("page %d: %w", page, getErr)
         }
 
@@ -213,7 +214,7 @@ func (instance *GithubClient) GetReleases(organization, repository string) ([]Gi
     return all, nil
 }
 
-func (instance *GithubClient) GetFileContentAtRef(organization, repository, path, reference string) (string, error) {
+func (instance *GithubClient) GetFileContentAtRef(runtimeInstance containercontract.Runtime, organization, repository, path, reference string) (string, error) {
     endpoint := fmt.Sprintf(
         "%s/%s/%s/%s/%s",
         instance.rawBase,
@@ -223,12 +224,12 @@ func (instance *GithubClient) GetFileContentAtRef(organization, repository, path
         escapePathSegments(path),
     )
 
-    var options []httpclientcontract.RequestOption
+    var options httpclient.RequestOptions
     if "" != strings.TrimSpace(instance.token) {
-        options = append(options, httpclient.WithBearerToken(instance.token))
+        options.BearerToken = instance.token
     }
 
-    response, requestErr := requestWithRetry(instance.httpClient, http.MethodGet, endpoint, options...)
+    response, requestErr := requestWithRetry(runtimeInstance, instance.httpClient, http.MethodGet, endpoint, options)
     if nil != requestErr {
         return "", requestErr
     }
@@ -240,7 +241,7 @@ func (instance *GithubClient) GetFileContentAtRef(organization, repository, path
     return string(response.Body()), nil
 }
 
-func (instance *GithubClient) CompareTags(organization, repository, base, head string) (*CompareResponse, error) {
+func (instance *GithubClient) CompareTags(runtimeInstance containercontract.Runtime, organization, repository, base, head string) (*CompareResponse, error) {
     endpoint := fmt.Sprintf(
         "%s/repos/%s/%s/compare/%s...%s",
         instance.apiBase,
@@ -251,14 +252,14 @@ func (instance *GithubClient) CompareTags(organization, repository, base, head s
     )
 
     var compareResponse CompareResponse
-    if getErr := instance.get(endpoint, &compareResponse); nil != getErr {
+    if getErr := instance.get(runtimeInstance, endpoint, &compareResponse); nil != getErr {
         return nil, getErr
     }
 
     return &compareResponse, nil
 }
 
-func (instance *GithubClient) UpdateRelease(organization, repository string, releaseId int64, body, name string) error {
+func (instance *GithubClient) UpdateRelease(runtimeInstance containercontract.Runtime, organization, repository string, releaseId int64, body, name string) error {
     if "" == strings.TrimSpace(instance.token) {
         return fmt.Errorf("github token required to update release")
     }
@@ -270,13 +271,13 @@ func (instance *GithubClient) UpdateRelease(organization, repository string, rel
         Name string `json:"name,omitempty"`
     }{Body: body, Name: name}
 
-    options := []httpclientcontract.RequestOption{
-        httpclient.WithJson(payload),
-        httpclient.WithHeaders(githubApiHeaders()),
-        httpclient.WithBearerToken(instance.token),
+    options := httpclient.RequestOptions{
+        Json:        payload,
+        Headers:     githubApiHeaders(),
+        BearerToken: instance.token,
     }
 
-    response, requestErr := requestWithRetry(instance.httpClient, http.MethodPatch, endpoint, options...)
+    response, requestErr := requestWithRetry(runtimeInstance, instance.httpClient, http.MethodPatch, endpoint, options)
     if nil != requestErr {
         return requestErr
     }
@@ -290,20 +291,18 @@ func (instance *GithubClient) UpdateRelease(organization, repository string, rel
     return nil
 }
 
-func (instance *GithubClient) get(urlString string, destination any) error {
+func (instance *GithubClient) get(runtimeInstance containercontract.Runtime, urlString string, destination any) error {
     headers := githubApiHeaders()
     cached := readCachedResponse(instance.cacheDir, urlString)
     if nil != cached && "" != cached.EntityTag {
         headers["If-None-Match"] = cached.EntityTag
     }
-    options := []httpclientcontract.RequestOption{
-        httpclient.WithHeaders(headers),
-    }
+    options := httpclient.RequestOptions{Headers: headers}
     if "" != instance.token {
-        options = append(options, httpclient.WithBearerToken(instance.token))
+        options.BearerToken = instance.token
     }
 
-    response, requestErr := requestWithRetry(instance.httpClient, http.MethodGet, urlString, options...)
+    response, requestErr := requestWithRetry(runtimeInstance, instance.httpClient, http.MethodGet, urlString, options)
     if nil != requestErr {
         return requestErr
     }

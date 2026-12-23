@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- `version.go` — `--version` and the help header show the version: the one a release build links with `-ldflags "-X main.version=vX.Y.Z"`, otherwise the version Go stamps (the module version after `go install`, a pseudo-version of the commit for a source build), and `dev` for `go run`
+
+### Changed
+
+- `go.mod` — built against melody `v4.0.0-rc.1`, the published module, where it was `v3.14.0`
+- `service/github.go`, `service/supply_chain.go`, `service/packagist.go` — every GitHub and Packagist request runs under the command's runtime, so an interrupted `audit` or `sync` cancels its requests and the retry backoff instead of sleeping through it
+- `main.go` — the first `SIGINT` or `SIGTERM` cancels the run and lets it shut down, where it killed the process; a second one, more than half a second later, forces the exit
+- `cli/audit_command.go` — `--limit=0` lists no project, as melody's option now reads it; leave `--limit` out for every project. The JSON payload reports a limit or an offset left out as `null`, where it reported `0`
+- `config/parameter.go` — `GITHUB_TOKEN`, `GITHUB_API_BASE` and `GITHUB_RAW_BASE` are declared keys feeding `github.token`, `github.api_base` and `github.raw_base`, the token secret; the `.env` files keep their lines
+
 ## 2026-12-16
 
 ### Added
