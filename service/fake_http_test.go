@@ -48,15 +48,15 @@ func (instance *fakeResponse) String() string {
 }
 
 func (instance *fakeResponse) IsSuccess() bool {
-    return instance.statusCode >= 200 && instance.statusCode < 300
+    return 200 <= instance.statusCode && 300 > instance.statusCode
 }
 
 func (instance *fakeResponse) IsClientError() bool {
-    return instance.statusCode >= 400 && instance.statusCode < 500
+    return 400 <= instance.statusCode && 500 > instance.statusCode
 }
 
 func (instance *fakeResponse) IsServerError() bool {
-    return instance.statusCode >= 500 && instance.statusCode < 600
+    return 500 <= instance.statusCode && 600 > instance.statusCode
 }
 
 type fakeHttpClient struct {

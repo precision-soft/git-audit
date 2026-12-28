@@ -421,8 +421,11 @@ func TestParseGithubUrl(t *testing.T) {
         if organization != testCase.wantOrganization || repository != testCase.wantRepository {
             t.Errorf(
                 "parseGithubUrl(%q) = (%q, %q), want (%q, %q)",
-                testCase.url, organization, repository,
-                testCase.wantOrganization, testCase.wantRepository,
+                testCase.url,
+                organization,
+                repository,
+                testCase.wantOrganization,
+                testCase.wantRepository,
             )
         }
     }

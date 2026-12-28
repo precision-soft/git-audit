@@ -1,8 +1,8 @@
 package service
 
 import (
-    melodyruntime "github.com/precision-soft/melody/v4/container/runtime"
     containercontract "github.com/precision-soft/melody/v4/container/contract"
+    melodyruntime "github.com/precision-soft/melody/v4/container/runtime"
 )
 
 const ServiceGithubRelease = "git-audit.github-release"

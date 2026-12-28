@@ -73,8 +73,11 @@ func TestCanonicalReleaseBodyCrlf(t *testing.T) {
     crlf := "## Added\r\n\r\n- one\r\n"
     lf := "## Added\n\n- one\n"
     if canonicalReleaseBody(crlf) != canonicalReleaseBody(lf) {
-        t.Errorf("CRLF and LF should canonicalize identically:\n  crlf=%q\n  lf=%q",
-            canonicalReleaseBody(crlf), canonicalReleaseBody(lf))
+        t.Errorf(
+            "CRLF and LF should canonicalize identically:\n  crlf=%q\n  lf=%q",
+            canonicalReleaseBody(crlf),
+            canonicalReleaseBody(lf),
+        )
     }
 }
 
@@ -82,8 +85,11 @@ func TestCanonicalReleaseBodyTrailingWhitespace(t *testing.T) {
     padded := "## Added\n\n- one   \n"
     clean := "## Added\n\n- one\n"
     if canonicalReleaseBody(padded) != canonicalReleaseBody(clean) {
-        t.Errorf("trailing whitespace should be stripped:\n  padded=%q\n  clean=%q",
-            canonicalReleaseBody(padded), canonicalReleaseBody(clean))
+        t.Errorf(
+            "trailing whitespace should be stripped:\n  padded=%q\n  clean=%q",
+            canonicalReleaseBody(padded),
+            canonicalReleaseBody(clean),
+        )
     }
 }
 
@@ -91,8 +97,11 @@ func TestCanonicalReleaseBodyCollapsesBlankRuns(t *testing.T) {
     manyBlanks := "## Added\n\n\n\n- one\n"
     oneBlank := "## Added\n\n- one\n"
     if canonicalReleaseBody(manyBlanks) != canonicalReleaseBody(oneBlank) {
-        t.Errorf("runs of blank lines should collapse:\n  many=%q\n  one=%q",
-            canonicalReleaseBody(manyBlanks), canonicalReleaseBody(oneBlank))
+        t.Errorf(
+            "runs of blank lines should collapse:\n  many=%q\n  one=%q",
+            canonicalReleaseBody(manyBlanks),
+            canonicalReleaseBody(oneBlank),
+        )
     }
 }
 

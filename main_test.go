@@ -201,10 +201,14 @@ func TestBinaryClonesAnAdHocRepositoryForSync(t *testing.T) {
         t,
         workingDirectory,
         "sync",
-        "--token", canaryToken,
-        "--repo", "scratch",
-        "--repo-url", "file://"+origin,
-        "--format", "json",
+        "--token",
+        canaryToken,
+        "--repo",
+        "scratch",
+        "--repo-url",
+        "file://"+origin,
+        "--format",
+        "json",
     )
 
     combined := result.stdout + result.stderr
@@ -598,10 +602,13 @@ func TestBinaryEmitsGithubAnnotationsOnStderr(t *testing.T) {
         t,
         t.TempDir(),
         "audit",
-        "--config", manifestPath(t, "manifest-replace.json"),
+        "--config",
+        manifestPath(t, "manifest-replace.json"),
         "--github-annotations",
-        "--supply-chain", "all",
-        "--format", "json",
+        "--supply-chain",
+        "all",
+        "--format",
+        "json",
     )
 
     decodeAuditDocument(t, result)

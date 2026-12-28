@@ -290,7 +290,9 @@ func FuzzCompareSemver(f *testing.F) {
             if leftMiddle != compareSign(compareSemver(left, third)) {
                 t.Fatalf(
                     "compareSemver is not transitive for %q, %q, %q",
-                    left, right, third,
+                    left,
+                    right,
+                    third,
                 )
             }
         }
@@ -395,7 +397,12 @@ func TestMarkdownHeading(t *testing.T) {
         if level != testCase.wantLevel || text != testCase.wantText {
             t.Errorf(
                 "%s: markdownHeading(%q) = (%d, %q), want (%d, %q)",
-                testCase.name, testCase.line, level, text, testCase.wantLevel, testCase.wantText,
+                testCase.name,
+                testCase.line,
+                level,
+                text,
+                testCase.wantLevel,
+                testCase.wantText,
             )
         }
     }

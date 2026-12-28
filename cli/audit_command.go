@@ -1061,7 +1061,8 @@ func auditPresentation(
 
     if true == hasTrailingChangelogLinkReferences(body) {
         result.Status = maxLevelStatus(result.Status, types.LevelWarning)
-        result.Issues = append(result.Issues,
+        result.Issues = append(
+            result.Issues,
             "release body ends with markdown link reference definitions (e.g. `[vX.Y.Z]: https://.../compare/...`) — "+
                 "these belong at the bottom of CHANGELOG.md, not in the release notes",
         )
