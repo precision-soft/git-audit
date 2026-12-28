@@ -46,7 +46,7 @@ func TestGetTagsRequestsTheConfiguredApiBase(t *testing.T) {
     client := NewGithubClient("")
     client.SetEndpoints(server.URL, server.URL)
 
-    tags, getErr := client.GetTags("acme", "widget")
+    tags, getErr := client.GetTags(newTestRuntime(t), "acme", "widget")
     if nil != getErr {
         t.Fatal(getErr)
     }
@@ -69,7 +69,7 @@ func TestGetFileContentAtRefRequestsTheConfiguredRawBase(t *testing.T) {
     client := NewGithubClient("")
     client.SetEndpoints(server.URL, server.URL+"/raw")
 
-    content, getErr := client.GetFileContentAtRef("acme", "widget", "CHANGELOG.md", "v1.0.0")
+    content, getErr := client.GetFileContentAtRef(newTestRuntime(t), "acme", "widget", "CHANGELOG.md", "v1.0.0")
     if nil != getErr {
         t.Fatal(getErr)
     }
@@ -92,7 +92,7 @@ func TestGetReturnsTheStatusOfAFailedRequest(t *testing.T) {
     client.SetEndpoints(server.URL, server.URL)
 
     var destination json.RawMessage
-    getErr := client.get(server.URL+"/missing", &destination)
+    getErr := client.get(newTestRuntime(t), server.URL+"/missing", &destination)
     if nil == getErr || "http 404: {\"message\":\"Not Found\"}" != getErr.Error() {
         t.Fatalf("expected the http status in the error, got %v", getErr)
     }
@@ -118,7 +118,7 @@ func TestCompareTagsEscapesTagsAndReplaysTheCache(t *testing.T) {
     client.SetCacheDir(t.TempDir())
 
     for attempt := 1; 2 >= attempt; attempt++ {
-        response, compareErr := client.CompareTags("acme", "widget", "v1.0.0", "v1.0.0#1")
+        response, compareErr := client.CompareTags(newTestRuntime(t), "acme", "widget", "v1.0.0", "v1.0.0#1")
         if nil != compareErr {
             t.Fatal(compareErr)
         }
@@ -146,7 +146,7 @@ func TestGetFileContentAtRefEscapesThePathAndKeepsItsSeparators(t *testing.T) {
     client := NewGithubClient("")
     client.SetEndpoints(server.URL, server.URL)
 
-    if _, fetchErr := client.GetFileContentAtRef("acme", "widget", "docs/change#log.md", "HEAD"); nil != fetchErr {
+    if _, fetchErr := client.GetFileContentAtRef(newTestRuntime(t), "acme", "widget", "docs/change#log.md", "HEAD"); nil != fetchErr {
         t.Fatal(fetchErr)
     }
     if "/acme/widget/HEAD/docs/change%23log.md" != requested {

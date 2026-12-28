@@ -100,6 +100,10 @@ func EnsureCloneReset(name, repositoryUrl string) (string, error) {
     return target, nil
 }
 
+func CloneHasTag(directory, tag string) bool {
+    return nil == runGit(directory, "show-ref", "--verify", "--quiet", "refs/tags/"+tag)
+}
+
 func NormalizeRepositoryUrl(repositoryUrl string) string {
     normalized := strings.ToLower(strings.TrimSpace(repositoryUrl))
     normalized = strings.TrimSuffix(strings.TrimRight(normalized, "/"), ".git")

@@ -7,8 +7,8 @@ import (
     "net/url"
     "strings"
 
-    "github.com/precision-soft/melody/v3/httpclient"
-    httpclientcontract "github.com/precision-soft/melody/v3/httpclient/contract"
+    containercontract "github.com/precision-soft/melody/v4/container/contract"
+    "github.com/precision-soft/melody/v4/httpclient"
 )
 
 type gitReference struct {
@@ -25,10 +25,10 @@ type gitTagObject struct {
     } `json:"verification"`
 }
 
-func (instance *GithubClient) GetTagVerification(organization, repository, tag string) (bool, string, error) {
+func (instance *GithubClient) GetTagVerification(runtimeInstance containercontract.Runtime, organization, repository, tag string) (bool, string, error) {
     var reference gitReference
     endpoint := fmt.Sprintf("%s/repos/%s/%s/git/ref/tags/%s", instance.apiBase, organization, repository, escapePathSegments(tag))
-    if getErr := instance.get(endpoint, &reference); nil != getErr {
+    if getErr := instance.get(runtimeInstance, endpoint, &reference); nil != getErr {
         return false, "", getErr
     }
     if "tag" != reference.Object.Type {
@@ -36,7 +36,7 @@ func (instance *GithubClient) GetTagVerification(organization, repository, tag s
     }
     var tagObject gitTagObject
     endpoint = fmt.Sprintf("%s/repos/%s/%s/git/tags/%s", instance.apiBase, organization, repository, reference.Object.Sha)
-    if getErr := instance.get(endpoint, &tagObject); nil != getErr {
+    if getErr := instance.get(runtimeInstance, endpoint, &tagObject); nil != getErr {
         return false, "", getErr
     }
     return tagObject.Verification.Verified, tagObject.Verification.Reason, nil
@@ -51,7 +51,7 @@ func escapePathSegments(value string) string {
     return strings.Join(segments, "/")
 }
 
-func (instance *GithubClient) HasArtifactAttestation(organization, repository, digest string) (bool, error) {
+func (instance *GithubClient) HasArtifactAttestation(runtimeInstance containercontract.Runtime, organization, repository, digest string) (bool, error) {
     digest = strings.TrimSpace(digest)
     if "" == digest {
         return false, nil
@@ -64,13 +64,11 @@ func (instance *GithubClient) HasArtifactAttestation(organization, repository, d
         repository,
         url.PathEscape(digest),
     )
-    options := []httpclientcontract.RequestOption{
-        httpclient.WithHeaders(githubApiHeaders()),
-    }
+    options := httpclient.RequestOptions{Headers: githubApiHeaders()}
     if "" != strings.TrimSpace(instance.token) {
-        options = append(options, httpclient.WithBearerToken(instance.token))
+        options.BearerToken = instance.token
     }
-    response, requestErr := requestWithRetry(instance.httpClient, http.MethodGet, endpoint, options...)
+    response, requestErr := requestWithRetry(runtimeInstance, instance.httpClient, http.MethodGet, endpoint, options)
     if nil != requestErr {
         return false, requestErr
     }

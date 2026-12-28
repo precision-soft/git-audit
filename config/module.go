@@ -1,7 +1,7 @@
 package config
 
 import (
-    applicationcontract "github.com/precision-soft/melody/v3/application/contract"
+    applicationcontract "github.com/precision-soft/melody/v4/application/contract"
 )
 
 func NewGithubAuditModule() *GithubAuditModule {

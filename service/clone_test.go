@@ -124,6 +124,21 @@ func TestEnsureCloneResetRefusesACloneOfAnotherRepository(t *testing.T) {
     }
 }
 
+func TestCloneHasTag(t *testing.T) {
+    directory := t.TempDir()
+    createCommittedRepository(t, directory)
+    if tagErr := runGit(directory, "tag", "v1.0.0"); nil != tagErr {
+        t.Fatal(tagErr)
+    }
+
+    if false == CloneHasTag(directory, "v1.0.0") {
+        t.Error("expected the tag to be found")
+    }
+    if true == CloneHasTag(directory, "v2.0.0") {
+        t.Error("expected an absent tag not to be found")
+    }
+}
+
 func TestNormalizeRepositoryUrlUnifiesTheSpellingsOfOneRepository(t *testing.T) {
     expected := "github.com/acme/widget"
     for _, spelling := range []string{

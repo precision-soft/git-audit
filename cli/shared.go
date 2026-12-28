@@ -10,8 +10,8 @@ import (
     "github.com/precision-soft/git-audit/config/project"
     "github.com/precision-soft/git-audit/service"
 
-    clicontract "github.com/precision-soft/melody/v3/cli/contract"
-    runtimecontract "github.com/precision-soft/melody/v3/runtime/contract"
+    clicontract "github.com/precision-soft/melody/v4/cli/contract"
+    containercontract "github.com/precision-soft/melody/v4/container/contract"
 )
 
 /* a semver version with its optional pre-release, `v4.0.0-rc.1`; build metadata is not tagged here */
@@ -98,7 +98,7 @@ func (instance *codeFenceScanner) inside(line string) bool {
 }
 
 func resolveGithubClient(
-    runtimeInstance runtimecontract.Runtime,
+    runtimeInstance containercontract.Runtime,
     commandContext *clicontract.CommandContext,
 ) (*service.GithubClient, error) {
     releaseService := service.GithubReleaseServiceMustFromRuntime(runtimeInstance)

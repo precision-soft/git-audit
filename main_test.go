@@ -15,7 +15,9 @@ import (
     "regexp"
     "strings"
     "sync"
+    "syscall"
     "testing"
+    "time"
 )
 
 /* every line melody writes around a command starts with an ANSI escape */
@@ -199,10 +201,14 @@ func TestBinaryClonesAnAdHocRepositoryForSync(t *testing.T) {
         t,
         workingDirectory,
         "sync",
-        "--token", canaryToken,
-        "--repo", "scratch",
-        "--repo-url", "file://"+origin,
-        "--format", "json",
+        "--token",
+        canaryToken,
+        "--repo",
+        "scratch",
+        "--repo-url",
+        "file://"+origin,
+        "--format",
+        "json",
     )
 
     combined := result.stdout + result.stderr
@@ -266,7 +272,7 @@ const fakeCommitSha = "0123456789abcdef0123456789abcdef01234567"
 
 var fakeGithubRoutes = map[string]string{
     "/repos/acme/widget/tags":     `[{"name":"v1.0.0","commit":{"sha":"` + fakeCommitSha + `"}}]`,
-    "/repos/acme/widget/releases": `[{"id":1,"tag_name":"v1.0.0","name":"Widget v1.0.0 - First release","body":"## Added\n\n- the first thing\n","draft":false,"prerelease":false,"target_commitish":"` + fakeCommitSha + `","assets":[]}]`,
+    "/repos/acme/widget/releases": `[{"id":1,"tag_name":"v1.0.0","name":"Widget v1.0.0 - First release","html_url":"https://github.com/acme/widget/releases/tag/v1.0.0","body":"## Added\n\n- the first thing\n","draft":false,"prerelease":false,"target_commitish":"` + fakeCommitSha + `","assets":[]}]`,
     "/raw/acme/widget/HEAD/CHANGELOG.md": "# Changelog\n\n" +
         "## [v1.0.0] - 2026-01-01 - First release\n\n" +
         "### Added\n\n- the first thing\n\n" +
@@ -469,6 +475,25 @@ func TestBinaryWindowsTheAuditDocument(t *testing.T) {
     }
 }
 
+func TestBinaryLinksEachReleaseInTheSyncTable(t *testing.T) {
+    if _, lookErr := exec.LookPath("git"); nil != lookErr {
+        t.Skip("git is not on PATH")
+    }
+
+    pointBinaryAt(t, startFakeGithub(t))
+
+    origin := filepath.Join(t.TempDir(), "acme", "widget")
+    createScratchRepository(t, origin)
+
+    result := runBinary(t, t.TempDir(), "sync", "--repo", "widget", "--repo-url", "file://"+origin)
+    if 0 != result.exitCode {
+        t.Fatalf("sync exited %d:\n%s%s", result.exitCode, result.stdout, result.stderr)
+    }
+    if false == strings.Contains(result.stdout, "| https://github.com/acme/widget/releases/tag/v1.0.0 |") {
+        t.Errorf("expected the release url in the table, got:\n%s", result.stdout)
+    }
+}
+
 func TestBinaryReportsARepoUrlItCannotRead(t *testing.T) {
     result := runBinary(t, t.TempDir(), "sync", "--token", canaryToken, "--repo", "widget", "--repo-url", "not-a-url")
     if 0 == result.exitCode || false == strings.Contains(result.stdout+result.stderr, "could not read an owner") {
@@ -577,10 +602,13 @@ func TestBinaryEmitsGithubAnnotationsOnStderr(t *testing.T) {
         t,
         t.TempDir(),
         "audit",
-        "--config", manifestPath(t, "manifest-replace.json"),
+        "--config",
+        manifestPath(t, "manifest-replace.json"),
         "--github-annotations",
-        "--supply-chain", "all",
-        "--format", "json",
+        "--supply-chain",
+        "all",
+        "--format",
+        "json",
     )
 
     decodeAuditDocument(t, result)
@@ -662,5 +690,60 @@ func TestBinaryRejectsConcurrencyOutOfRange(t *testing.T) {
         if 0 == result.exitCode || false == strings.Contains(result.stdout+result.stderr, "--concurrency must be between 1 and 32") {
             t.Errorf("--concurrency=%s must be refused, exit %d:\n%s%s", value, result.exitCode, result.stdout, result.stderr)
         }
+    }
+}
+
+/* a process killed by the signal reports the exit code -1, one that shuts down reports its own */
+func TestBinaryShutsDownOnAnInterruptDuringARequest(t *testing.T) {
+    requestStarted := make(chan struct{})
+    var startedOnce sync.Once
+    releaseServer := make(chan struct{})
+
+    fake := &fakeGithub{conditionalGet: make(map[string]int), authorizations: make(map[string]int)}
+    fake.server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+        startedOnce.Do(func() { close(requestStarted) })
+        select {
+        case <-request.Context().Done():
+        case <-releaseServer:
+        }
+    }))
+    t.Cleanup(fake.server.Close)
+    t.Cleanup(func() { close(releaseServer) })
+    pointBinaryAt(t, fake)
+
+    command := exec.Command(binaryPath, "audit", "--config", manifestPath(t, "manifest-replace.json"), "--format", "json")
+    command.Dir = t.TempDir()
+    if startErr := command.Start(); nil != startErr {
+        t.Fatalf("starting the audit: %v", startErr)
+    }
+
+    finished := make(chan struct{})
+    go func() {
+        command.Wait()
+        close(finished)
+    }()
+    t.Cleanup(func() {
+        command.Process.Kill()
+        <-finished
+    })
+
+    select {
+    case <-requestStarted:
+    case <-time.After(10 * time.Second):
+        t.Fatal("the audit sent no request")
+    }
+
+    if signalErr := command.Process.Signal(syscall.SIGINT); nil != signalErr {
+        t.Fatalf("interrupting the audit: %v", signalErr)
+    }
+
+    select {
+    case <-finished:
+    case <-time.After(10 * time.Second):
+        t.Fatal("the interrupted audit kept waiting for its request")
+    }
+
+    if exitCode := command.ProcessState.ExitCode(); 0 >= exitCode {
+        t.Fatalf("expected the interrupted audit to shut down with a failure of its own, got exit code %d", exitCode)
     }
 }

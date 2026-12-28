@@ -3,16 +3,21 @@ package config
 import (
     "github.com/precision-soft/git-audit/cli"
 
-    applicationcontract "github.com/precision-soft/melody/v3/application/contract"
-    clicontract "github.com/precision-soft/melody/v3/cli/contract"
-    kernelcontract "github.com/precision-soft/melody/v3/kernel/contract"
+    applicationcontract "github.com/precision-soft/melody/v4/application/contract"
+    clicontract "github.com/precision-soft/melody/v4/cli/contract"
+    kernelcontract "github.com/precision-soft/melody/v4/kernel/contract"
 )
 
-func (instance *GithubAuditModule) RegisterCliCommands(kernelInstance kernelcontract.Kernel) []clicontract.Command {
-    return []clicontract.Command{
+func (instance *GithubAuditModule) RegisterCliCommands(
+    kernelInstance kernelcontract.Kernel,
+    registrar applicationcontract.CliCommandRegistrar,
+) {
+    for _, command := range []clicontract.Command{
         &cli.AuditCommand{},
         &cli.ExceptionsCommand{},
         &cli.SyncCommand{},
+    } {
+        registrar.AddCliCommand(applicationcontract.CliCommandRegistration{Command: command})
     }
 }
 

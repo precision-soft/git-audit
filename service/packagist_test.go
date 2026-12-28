@@ -16,7 +16,7 @@ func TestGetPackagistPackageVersionsParsesAndFallsBackToDist(t *testing.T) {
     packagistClient = &fakeHttpClient{response: &fakeResponse{statusCode: 200, body: []byte(body)}}
     defer func() { packagistClient = original }()
 
-    versions, err := GetPackagistPackageVersions("acme/widget")
+    versions, err := GetPackagistPackageVersions(newTestRuntime(t), "acme/widget")
     if nil != err {
         t.Fatalf("unexpected error: %v", err)
     }
@@ -36,7 +36,7 @@ func TestGetPackagistPackageVersionsErrorsWhenPackageMissing(t *testing.T) {
     packagistClient = &fakeHttpClient{response: &fakeResponse{statusCode: 200, body: []byte(`{"packages":{}}`)}}
     defer func() { packagistClient = original }()
 
-    if _, err := GetPackagistPackageVersions("acme/widget"); nil == err {
+    if _, err := GetPackagistPackageVersions(newTestRuntime(t), "acme/widget"); nil == err {
         t.Fatal("expected error for package missing from payload")
     } else if false == strings.Contains(err.Error(), "not found") {
         t.Errorf("error %q does not mention the package was not found", err.Error())
@@ -48,7 +48,7 @@ func TestGetPackagistPackageVersionsErrorsOnNon2xx(t *testing.T) {
     packagistClient = &fakeHttpClient{response: &fakeResponse{statusCode: 404, body: []byte("nope")}}
     defer func() { packagistClient = original }()
 
-    if _, err := GetPackagistPackageVersions("acme/widget"); nil == err {
+    if _, err := GetPackagistPackageVersions(newTestRuntime(t), "acme/widget"); nil == err {
         t.Fatal("expected error for non-2xx response")
     } else if false == strings.Contains(err.Error(), "404") {
         t.Errorf("error %q does not mention the status code", err.Error())

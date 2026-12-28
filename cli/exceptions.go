@@ -14,7 +14,7 @@ import (
 
     "github.com/precision-soft/git-audit/types"
 
-    "github.com/precision-soft/melody/v3/cli/output"
+    "github.com/precision-soft/melody/v4/cli/output"
     "golang.org/x/term"
 )
 
@@ -336,7 +336,7 @@ func collectPendingWarnings(audits []types.ProjectAudit) []pendingWarning {
 
 func reviewWarningsInteractively(
     writer io.Writer,
-    option output.Option,
+    option output.Options,
     pending []pendingWarning,
     exceptions Exceptions,
 ) (bool, error) {
