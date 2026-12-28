@@ -268,7 +268,7 @@ const fakeCommitSha = "0123456789abcdef0123456789abcdef01234567"
 
 var fakeGithubRoutes = map[string]string{
     "/repos/acme/widget/tags":     `[{"name":"v1.0.0","commit":{"sha":"` + fakeCommitSha + `"}}]`,
-    "/repos/acme/widget/releases": `[{"id":1,"tag_name":"v1.0.0","name":"Widget v1.0.0 - First release","body":"## Added\n\n- the first thing\n","draft":false,"prerelease":false,"target_commitish":"` + fakeCommitSha + `","assets":[]}]`,
+    "/repos/acme/widget/releases": `[{"id":1,"tag_name":"v1.0.0","name":"Widget v1.0.0 - First release","html_url":"https://github.com/acme/widget/releases/tag/v1.0.0","body":"## Added\n\n- the first thing\n","draft":false,"prerelease":false,"target_commitish":"` + fakeCommitSha + `","assets":[]}]`,
     "/raw/acme/widget/HEAD/CHANGELOG.md": "# Changelog\n\n" +
         "## [v1.0.0] - 2026-01-01 - First release\n\n" +
         "### Added\n\n- the first thing\n\n" +
@@ -468,6 +468,25 @@ func TestBinaryWindowsTheAuditDocument(t *testing.T) {
     decoded := decodeAuditDocument(t, result)
     if 1 != len(decoded.Data.Items) {
         t.Fatalf("expected --limit 1 to return one project, got %d", len(decoded.Data.Items))
+    }
+}
+
+func TestBinaryLinksEachReleaseInTheSyncTable(t *testing.T) {
+    if _, lookErr := exec.LookPath("git"); nil != lookErr {
+        t.Skip("git is not on PATH")
+    }
+
+    pointBinaryAt(t, startFakeGithub(t))
+
+    origin := filepath.Join(t.TempDir(), "acme", "widget")
+    createScratchRepository(t, origin)
+
+    result := runBinary(t, t.TempDir(), "sync", "--repo", "widget", "--repo-url", "file://"+origin)
+    if 0 != result.exitCode {
+        t.Fatalf("sync exited %d:\n%s%s", result.exitCode, result.stdout, result.stderr)
+    }
+    if false == strings.Contains(result.stdout, "| https://github.com/acme/widget/releases/tag/v1.0.0 |") {
+        t.Errorf("expected the release url in the table, got:\n%s", result.stdout)
     }
 }
 

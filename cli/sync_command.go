@@ -28,12 +28,17 @@ const (
 
 var changelogVersionListRegex = regexp.MustCompile(`(?m)^##\s+\[?(` + semverPattern + `)\]?`)
 
+const syncTableUrlColumn = 2
+
+var syncTableColumns = []string{"tag", "status", "url", "message"}
+
 type SyncCommand struct{}
 
 type syncResult struct {
     Repository  string `json:"repository"`
     Tag         string `json:"tag"`
     Status      string `json:"status"`
+    Url         string `json:"url,omitempty"`
     Message     string `json:"message,omitempty"`
     Diff        string `json:"diff,omitempty"`
     TitleChange string `json:"titleChange,omitempty"`
@@ -107,7 +112,8 @@ func (instance *SyncCommand) Run(
     if nil != optionErr {
         return optionErr
     }
-    if true == option.TableMaxWidth.IsAbsent() {
+    isAutoWidth := option.TableMaxWidth.IsAbsent()
+    if true == isAutoWidth {
         option.TableMaxWidth = autoTableMaxWidth()
     }
     meta := output.NewMeta(
@@ -210,24 +216,33 @@ func (instance *SyncCommand) Run(
                     continue
                 }
 
+                release, releaseFound := releaseByTag[version]
+                rowUrl := ""
+                if true == releaseFound {
+                    rowUrl = release.HtmlUrl
+                } else if true == isGithubRepositoryUrl(projectConfig.GithubUrl) && true == service.CloneHasTag(cloneDirectory, version) {
+                    rowUrl = buildTagUrl(organization, repository, version)
+                }
+
                 foldedBody := foldChangelogBody(entryBody)
                 if "" == foldedBody {
                     results = append(results, syncResult{
                         Repository: repository,
                         Tag:        version,
                         Status:     "skipped",
+                        Url:        rowUrl,
                         Message:    "empty body after normalization",
                     })
                     counts["skipped"]++
                     continue
                 }
 
-                release, releaseFound := releaseByTag[version]
                 if false == releaseFound {
                     results = append(results, syncResult{
                         Repository: repository,
                         Tag:        version,
                         Status:     "missing",
+                        Url:        rowUrl,
                         Message:    "no github release for tag",
                     })
                     counts["missing"]++
@@ -243,6 +258,7 @@ func (instance *SyncCommand) Run(
                         Repository: repository,
                         Tag:        version,
                         Status:     "up-to-date",
+                        Url:        rowUrl,
                     })
                     counts["up-to-date"]++
                     continue
@@ -262,6 +278,7 @@ func (instance *SyncCommand) Run(
                         Repository:  repository,
                         Tag:         version,
                         Status:      "would-update",
+                        Url:         rowUrl,
                         Diff:        bodyDiff,
                         TitleChange: titleChange,
                     })
@@ -281,6 +298,7 @@ func (instance *SyncCommand) Run(
                         Repository: repository,
                         Tag:        version,
                         Status:     "error",
+                        Url:        rowUrl,
                         Message:    updateErr.Error(),
                     })
                     counts["error"]++
@@ -290,6 +308,7 @@ func (instance *SyncCommand) Run(
                     Repository: repository,
                     Tag:        version,
                     Status:     "updated",
+                    Url:        rowUrl,
                 })
                 counts["updated"]++
             }
@@ -326,12 +345,15 @@ func (instance *SyncCommand) Run(
         }
         sort.Strings(repositories)
         for _, repositoryKey := range repositories {
-            block := builder.AddBlock(repositoryKey, []string{"tag", "status", "message"})
+            block := builder.AddBlock(repositoryKey, syncTableColumns)
             for _, row := range byRepository[repositoryKey] {
-                block.AddRow([]string{row.Tag, row.Status, row.Message})
+                block.AddRow([]string{row.Tag, row.Status, row.Url, row.Message})
             }
         }
         envelope.Table = builder.Build()
+        if true == isAutoWidth {
+            option.TableMaxWidth = widenForColumn(option.TableMaxWidth, envelope.Table, syncTableUrlColumn)
+        }
     } else {
         envelope.Data = results
     }
@@ -436,6 +458,10 @@ func unifiedDiff(current, desired string) string {
 
 func isGithubRepositoryUrl(repositoryUrl string) bool {
     return true == strings.HasPrefix(service.NormalizeRepositoryUrl(repositoryUrl), "github.com/")
+}
+
+func buildTagUrl(organization, repository, tag string) string {
+    return fmt.Sprintf("https://github.com/%s/%s/releases/tag/%s", organization, repository, tag)
 }
 
 func splitLinesForDiff(text string) []string {

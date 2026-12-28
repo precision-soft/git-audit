@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - `version.go` — `--version` and the help header show the version: the one a release build links with `-ldflags "-X main.version=vX.Y.Z"`, otherwise the version Go stamps (the module version after `go install`, a pseudo-version of the commit for a source build), and `dev` for `go run`
+- `cli/sync_command.go` — the `sync` table has a `url` column linking each release, or the tag when it has no release yet, kept on one line so it stays clickable; the JSON rows carry it as `url`
 
 ### Changed
 

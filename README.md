@@ -125,7 +125,7 @@ Projects are audited in parallel (`--concurrency`, 4 by default). The summary bl
 git-audit sync [--token TOKEN] [--repo NAME] [--repo-url URL] [--tag TAG] [--apply]
 ```
 
-**Default is dry-run** — reports `would-update` per tag and prints a unified diff (`+ added / - removed`) below the summary table. Pass `--apply` to actually PATCH release bodies.
+**Default is dry-run** — reports `would-update` per tag and prints a unified diff (`+ added / - removed`) below the summary table. Pass `--apply` to actually PATCH release bodies. Each row of the table links its release in the `url` column, or its tag when the tag has no release yet; a changelog version that has neither gets no link. The table grows past the terminal width rather than break a link, unless `--table-width` sets the width.
 
 | Flag             | Meaning                                                                                                                                                                                                                                          |
 |------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
